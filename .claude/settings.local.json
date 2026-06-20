@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter create *)",
+      "Bash(flutter analyze *)",
+      "Bash(flutter test *)",
+      "Bash(flutter run *)",
+      "Bash(dart format *)",
+      "Bash(python *)",
+      "Bash(git add *)",
+      "Bash(git commit -m 'Initial SkyTravel Flutter app scaffold *)"
+    ]
+  }
+}
