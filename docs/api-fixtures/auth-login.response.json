@@ -1,0 +1,12 @@
+{
+  "accessToken": "mock-access-token",
+  "refreshToken": "mock-refresh-token",
+  "profile": {
+    "id": "user-1",
+    "fullName": "Budi Santoso",
+    "email": "user@skytravel.test",
+    "phone": "081234567890",
+    "avatarUrl": null,
+    "role": "user"
+  }
+}

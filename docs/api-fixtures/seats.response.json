@@ -1,0 +1,55 @@
+{
+  "layout": {
+    "columns": ["A", "B", "C", null, "D", "E", "F"],
+    "rows": [
+      {
+        "number": 10,
+        "class": "economy",
+        "extraLegroom": true
+      },
+      {
+        "number": 11,
+        "class": "economy",
+        "extraLegroom": false
+      }
+    ]
+  },
+  "seats": [
+    {
+      "id": "seat-flt-1-10A",
+      "flight_id": "flt-1",
+      "seat_label": "10A",
+      "seat_class": "economy",
+      "seat_type": "window",
+      "row_number": 10,
+      "column_label": "A",
+      "price_modifier": 75000,
+      "is_available": true,
+      "passenger_id": null
+    },
+    {
+      "id": "seat-flt-1-10B",
+      "flight_id": "flt-1",
+      "seat_label": "10B",
+      "seat_class": "economy",
+      "seat_type": "middle",
+      "row_number": 10,
+      "column_label": "B",
+      "price_modifier": 75000,
+      "is_available": false,
+      "passenger_id": "passenger-existing"
+    },
+    {
+      "id": "seat-flt-1-11A",
+      "flight_id": "flt-1",
+      "seat_label": "11A",
+      "seat_class": "economy",
+      "seat_type": "window",
+      "row_number": 11,
+      "column_label": "A",
+      "price_modifier": 0,
+      "is_available": true,
+      "passenger_id": null
+    }
+  ]
+}

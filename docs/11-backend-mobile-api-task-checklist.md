@@ -7,6 +7,7 @@ Dokumen terkait:
 - `docs/05-api-contract.md` — kontrak endpoint existing dan mock plan.
 - `docs/09-mobile-api-endpoint-plan.md` — daftar endpoint, prioritas, dan acceptance criteria.
 - `docs/10-nextjs-mobile-api-implementation-guide.md` — panduan teknis route handler Next.js.
+- `docs/api-fixtures/` — contoh response JSON untuk kontrak Flutter/Next.js.
 
 ## Status legend
 

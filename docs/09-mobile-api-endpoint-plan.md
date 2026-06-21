@@ -1,6 +1,6 @@
 # 09 - Mobile API Endpoint Plan
 
-Dokumen ini menyiapkan daftar endpoint yang perlu dibuat di project Next.js SkyTicket agar SkyTravel Flutter App bisa berpindah dari mock/local state ke remote/API production. Panduan teknis implementasi route handler Next.js ada di `docs/10-nextjs-mobile-api-implementation-guide.md`; task granular per milestone ada di `docs/11-backend-mobile-api-task-checklist.md`.
+Dokumen ini menyiapkan daftar endpoint yang perlu dibuat di project Next.js SkyTicket agar SkyTravel Flutter App bisa berpindah dari mock/local state ke remote/API production. Panduan teknis implementasi route handler Next.js ada di `docs/10-nextjs-mobile-api-implementation-guide.md`; task granular per milestone ada di `docs/11-backend-mobile-api-task-checklist.md`; contoh response JSON ada di `docs/api-fixtures/`.
 
 ## Scope dan aturan
 

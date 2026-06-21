@@ -1,0 +1,7 @@
+{
+  "booking": {
+    "id": "booking-1",
+    "bookingCode": "SKY240602",
+    "status": "cancelled"
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "items": [
+    {
+      "id": "booking-demo-paid",
+      "bookingCode": "SKY240601",
+      "status": "paid",
+      "totalPrice": 1250000,
+      "passengerCount": 1,
+      "flight": {
+        "id": "flt-1",
+        "flightNumber": "GA-401",
+        "airline": {
+          "code": "GA",
+          "name": "Garuda Indonesia"
+        },
+        "departureAirport": {
+          "code": "CGK",
+          "city": "Jakarta"
+        },
+        "arrivalAirport": {
+          "code": "DPS",
+          "city": "Denpasar"
+        },
+        "departureTime": "2026-06-22T08:15:00.000Z"
+      }
+    },
+    {
+      "id": "booking-1",
+      "bookingCode": "SKY240602",
+      "status": "pending",
+      "totalPrice": 1325000,
+      "passengerCount": 1,
+      "flight": {
+        "id": "flt-1",
+        "flightNumber": "GA-401",
+        "airline": {
+          "code": "GA",
+          "name": "Garuda Indonesia"
+        },
+        "departureAirport": {
+          "code": "CGK",
+          "city": "Jakarta"
+        },
+        "arrivalAirport": {
+          "code": "DPS",
+          "city": "Denpasar"
+        },
+        "departureTime": "2026-06-22T08:15:00.000Z"
+      }
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 2,
+    "hasMore": false
+  }
+}

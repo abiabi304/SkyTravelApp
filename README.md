@@ -49,7 +49,7 @@ lib/
 └── features/ # user features
 ```
 
-Data saat ini berjalan dengan mock/local repository via Riverpod. Endpoint SkyTicket yang sudah ada tetap didokumentasikan di `docs/05-api-contract.md`; endpoint mobile yang belum tersedia dilacak di `docs/09-mobile-api-endpoint-plan.md`, panduan implementasi Next.js tersedia di `docs/10-nextjs-mobile-api-implementation-guide.md`, dan task granular backend ada di `docs/11-backend-mobile-api-task-checklist.md` untuk integrasi Dio lanjutan.
+Data saat ini berjalan dengan mock/local repository via Riverpod. Endpoint SkyTicket yang sudah ada tetap didokumentasikan di `docs/05-api-contract.md`; endpoint mobile yang belum tersedia dilacak di `docs/09-mobile-api-endpoint-plan.md`, panduan implementasi Next.js tersedia di `docs/10-nextjs-mobile-api-implementation-guide.md`, task granular backend ada di `docs/11-backend-mobile-api-task-checklist.md`, dan contoh response JSON ada di `docs/api-fixtures/` untuk integrasi Dio lanjutan.
 
 ## Commands
 
@@ -87,6 +87,7 @@ flutter run -d chrome --dart-define=BACKEND_MODE=remote --dart-define=API_BASE_U
 - [`docs/09-mobile-api-endpoint-plan.md`](docs/09-mobile-api-endpoint-plan.md) — rencana endpoint mobile Next.js yang belum tersedia
 - [`docs/10-nextjs-mobile-api-implementation-guide.md`](docs/10-nextjs-mobile-api-implementation-guide.md) — panduan teknis implementasi endpoint mobile di Next.js
 - [`docs/11-backend-mobile-api-task-checklist.md`](docs/11-backend-mobile-api-task-checklist.md) — checklist granular implementasi backend mobile API
+- [`docs/api-fixtures/`](docs/api-fixtures/) — contoh response JSON endpoint mobile untuk mock/test remote repository
 
 ## Catatan
 

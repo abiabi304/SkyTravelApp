@@ -1,0 +1,70 @@
+{
+  "items": [
+    {
+      "id": "flt-1",
+      "airline": {
+        "id": "ga",
+        "code": "GA",
+        "name": "Garuda Indonesia",
+        "logoUrl": null
+      },
+      "flightNumber": "GA-401",
+      "departureAirport": {
+        "id": "cgk",
+        "code": "CGK",
+        "name": "Soekarno-Hatta International Airport",
+        "city": "Jakarta",
+        "country": "Indonesia"
+      },
+      "arrivalAirport": {
+        "id": "dps",
+        "code": "DPS",
+        "name": "I Gusti Ngurah Rai International Airport",
+        "city": "Denpasar",
+        "country": "Indonesia"
+      },
+      "departureTime": "2026-06-22T08:15:00.000Z",
+      "arrivalTime": "2026-06-22T10:10:00.000Z",
+      "durationMinutes": 115,
+      "price": 1250000,
+      "seatClass": "economy",
+      "availableSeats": 18
+    },
+    {
+      "id": "flt-2",
+      "airline": {
+        "id": "qg",
+        "code": "QG",
+        "name": "Citilink",
+        "logoUrl": null
+      },
+      "flightNumber": "QG-502",
+      "departureAirport": {
+        "id": "cgk",
+        "code": "CGK",
+        "name": "Soekarno-Hatta International Airport",
+        "city": "Jakarta",
+        "country": "Indonesia"
+      },
+      "arrivalAirport": {
+        "id": "dps",
+        "code": "DPS",
+        "name": "I Gusti Ngurah Rai International Airport",
+        "city": "Denpasar",
+        "country": "Indonesia"
+      },
+      "departureTime": "2026-06-22T13:00:00.000Z",
+      "arrivalTime": "2026-06-22T14:55:00.000Z",
+      "durationMinutes": 115,
+      "price": 980000,
+      "seatClass": "economy",
+      "availableSeats": 24
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 20,
+    "total": 2,
+    "hasMore": false
+  }
+}

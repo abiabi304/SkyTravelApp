@@ -1,0 +1,59 @@
+{
+  "airports": [
+    {
+      "id": "cgk",
+      "code": "CGK",
+      "name": "Soekarno-Hatta International Airport",
+      "city": "Jakarta",
+      "country": "Indonesia"
+    },
+    {
+      "id": "dps",
+      "code": "DPS",
+      "name": "I Gusti Ngurah Rai International Airport",
+      "city": "Denpasar",
+      "country": "Indonesia"
+    },
+    {
+      "id": "sub",
+      "code": "SUB",
+      "name": "Juanda International Airport",
+      "city": "Surabaya",
+      "country": "Indonesia"
+    }
+  ],
+  "airlines": [
+    {
+      "id": "ga",
+      "code": "GA",
+      "name": "Garuda Indonesia",
+      "logoUrl": null
+    },
+    {
+      "id": "qg",
+      "code": "QG",
+      "name": "Citilink",
+      "logoUrl": null
+    },
+    {
+      "id": "id",
+      "code": "ID",
+      "name": "Batik Air",
+      "logoUrl": null
+    }
+  ],
+  "popularRoutes": [
+    {
+      "fromAirportId": "cgk",
+      "toAirportId": "dps",
+      "lowestPrice": 980000,
+      "flightCount": 4
+    },
+    {
+      "fromAirportId": "cgk",
+      "toAirportId": "sub",
+      "lowestPrice": 850000,
+      "flightCount": 2
+    }
+  ]
+}
