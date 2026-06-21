@@ -250,7 +250,7 @@ Request body:
 
 ## Endpoint mobile yang belum ada dan disarankan
 
-Agar Flutter production tidak bergantung mock, tambahkan:
+Agar Flutter production tidak bergantung mock, tambahkan endpoint user-only berikut. Detail kontrak, prioritas, dan checklist implementasi dilacak di `docs/09-mobile-api-endpoint-plan.md`.
 
 | Method | Endpoint | Kegunaan |
 |---|---|---|
@@ -265,15 +265,6 @@ Agar Flutter production tidak bergantung mock, tambahkan:
 | GET | `/api/mobile/profile` | Profile detail |
 | PATCH | `/api/mobile/profile` | Update profile |
 | POST | `/api/mobile/profile/avatar` | Avatar upload |
-| GET | `/api/mobile/admin/flights` | Admin list flights |
-| POST | `/api/mobile/admin/flights` | Admin create flight |
-| PATCH | `/api/mobile/admin/flights/{id}` | Admin update flight |
-| GET | `/api/mobile/admin/airlines` | Admin list airlines |
-| POST | `/api/mobile/admin/airlines` | Admin create airline |
-| PATCH | `/api/mobile/admin/airlines/{id}` | Admin update airline |
-| GET | `/api/mobile/admin/airports` | Admin list airports |
-| POST | `/api/mobile/admin/airports` | Admin create airport |
-| PATCH | `/api/mobile/admin/airports/{id}` | Admin update airport |
 
 ## Mock data yang digunakan sementara
 
@@ -283,7 +274,7 @@ Agar Flutter production tidak bergantung mock, tambahkan:
 - Flights: beberapa rute dan tanggal mock
 - Seats: generated dari seat layout
 - Booking: pending/paid/cancelled/expired/reschedule states
-- Profile: user dan admin demo
+- Profile: user demo
 - Payment: mock pending/settlement
 
 ## Rencana integrasi backend
