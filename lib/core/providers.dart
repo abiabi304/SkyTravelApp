@@ -77,8 +77,13 @@ class AppController extends StateNotifier<AppState> {
   void updateSearch(SearchQuery search) =>
       state = state.copyWith(search: search);
 
-  List<Flight> searchFlights(
-      {SearchQuery? query, SortOption sort = SortOption.departureAsc}) {
+  List<Flight> searchFlights({
+    SearchQuery? query,
+    SortOption sort = SortOption.departureAsc,
+    Set<String> airlineIds = const {},
+    Set<TimeFilter> timeFilters = const {},
+    int? maxPrice,
+  }) {
     final q = query ?? state.search;
     Iterable<Flight> result = state.flights.where((flight) {
       final fromOk = q.from == null || flight.departureAirport.id == q.from;
@@ -88,10 +93,19 @@ class AppController extends StateNotifier<AppState> {
           ? flight.departureTime.year == q.departureDate.year &&
               flight.departureTime.month == q.departureDate.month
           : _sameDay(flight.departureTime, q.departureDate);
+      final airlineOk =
+          airlineIds.isEmpty || airlineIds.contains(flight.airline.id);
+      final timeOk = timeFilters.isEmpty ||
+          timeFilters
+              .any((filter) => _matchesTime(filter, flight.departureTime));
+      final priceOk = maxPrice == null || flight.price <= maxPrice;
       return fromOk &&
           toOk &&
           classOk &&
           dateOk &&
+          airlineOk &&
+          timeOk &&
+          priceOk &&
           flight.availableSeats >= q.passengers;
     });
 
@@ -133,13 +147,18 @@ class AppController extends StateNotifier<AppState> {
     required String contactPhone,
   }) {
     final now = DateTime.now();
+    final totalPrice = passengers.fold<int>(
+      0,
+      (total, passenger) =>
+          total + flight.price + _seatModifier(flight.id, passenger.seatNumber),
+    );
     final booking = Booking(
       id: 'booking-${now.millisecondsSinceEpoch}',
       userId: state.profile?.id ?? 'user-1',
       flight: flight,
       bookingCode: 'SKY${now.millisecondsSinceEpoch.toString().substring(7)}',
       status: BookingStatus.pending,
-      totalPrice: flight.price * passengers.length,
+      totalPrice: totalPrice,
       passengerCount: passengers.length,
       contactEmail: contactEmail,
       contactPhone: contactPhone,
@@ -157,7 +176,7 @@ class AppController extends StateNotifier<AppState> {
         id: 'payment-${now.millisecondsSinceEpoch}',
         bookingId: 'booking-${now.millisecondsSinceEpoch}',
         orderId: 'ORDER-${now.millisecondsSinceEpoch}',
-        grossAmount: flight.price * passengers.length,
+        grossAmount: totalPrice,
         status: PaymentStatus.pending,
         snapToken: 'mock-snap-token',
         snapRedirectUrl: 'https://app.sandbox.midtrans.com/snap/v2/vtweb/mock',
@@ -193,8 +212,31 @@ class AppController extends StateNotifier<AppState> {
   void cancelBooking(String bookingId) => _updateBooking(bookingId,
       (booking) => booking.copyWith(status: BookingStatus.cancelled));
 
-  void expireBooking(String bookingId) => _updateBooking(bookingId,
-      (booking) => booking.copyWith(status: BookingStatus.expired));
+  void expireBooking(String bookingId) =>
+      _updateBooking(bookingId, _expiredBooking);
+
+  int expireOverdueBookings({DateTime? now}) {
+    final reference = now ?? DateTime.now();
+    var expiredCount = 0;
+    final updatedBookings = <Booking>[];
+
+    for (final booking in state.bookings) {
+      final isOverdue = booking.status == BookingStatus.pending &&
+          booking.expiresAt != null &&
+          !booking.expiresAt!.isAfter(reference);
+      if (isOverdue) {
+        updatedBookings.add(_expiredBooking(booking));
+        expiredCount++;
+      } else {
+        updatedBookings.add(booking);
+      }
+    }
+
+    if (expiredCount > 0) {
+      state = state.copyWith(bookings: updatedBookings);
+    }
+    return expiredCount;
+  }
 
   RescheduleQuote quoteReschedule(Booking booking, Flight newFlight) {
     final priceDifference =
@@ -256,8 +298,47 @@ class AppController extends StateNotifier<AppState> {
     );
   }
 
+  Booking _expiredBooking(Booking booking) {
+    final payment = booking.payment;
+    return booking.copyWith(
+      status: BookingStatus.expired,
+      payment: payment == null
+          ? null
+          : Payment(
+              id: payment.id,
+              bookingId: payment.bookingId,
+              orderId: payment.orderId,
+              grossAmount: payment.grossAmount,
+              status: PaymentStatus.expire,
+              snapToken: payment.snapToken,
+              snapRedirectUrl: payment.snapRedirectUrl,
+              paidAt: payment.paidAt,
+            ),
+    );
+  }
+
+  int _seatModifier(String flightId, String? seatNumber) {
+    if (seatNumber == null) return 0;
+    for (final seat in seatsForFlight(flightId)) {
+      if (seat.seatLabel == seatNumber) return seat.priceModifier;
+    }
+    return 0;
+  }
+
   static bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+
+  static bool _matchesTime(TimeFilter filter, DateTime departureTime) {
+    final hour = departureTime.hour;
+    switch (filter) {
+      case TimeFilter.pagi:
+        return hour >= 5 && hour < 12;
+      case TimeFilter.siang:
+        return hour >= 12 && hour < 18;
+      case TimeFilter.malam:
+        return hour >= 18 || hour < 5;
+    }
+  }
 }
 
 class _MockData {

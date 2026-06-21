@@ -112,10 +112,12 @@ flutter run -d chrome
 - Amount due dihitung dari price difference + Rp50.000 - credit balance.
 - Confirmation dialog muncul sebelum reschedule.
 
+## Unit/widget test yang sudah ada
+
+- Validator email/phone/passenger/id/profile di `test/validators_test.dart`.
+- Flight search filter/sort, reschedule quote, booking creation state transition, dan payment expiry state di `test/app_controller_test.dart`.
+- Smoke app start, auth redirect protected route -> login -> return path, direct deep link protected route, dan seat map selection state di `test/widget_test.dart`.
+
 ## Rencana unit/widget test lanjutan
 
-- Validator email/phone/passenger/id/profile.
-- Seat map selection state.
-- Payment countdown expired state.
-- Reschedule quote calculation.
-- Booking creation state transition.
+- Tambahkan coverage manual/automated untuk integrasi remote API saat backend mobile tersedia.

@@ -18,7 +18,7 @@ Checklist ini mengikuti instruksi project dan scope terbaru: **Flutter app hanya
 - [x] Setup local storage
 - [x] Copy/siapkan folder asset dari website ke Flutter
 - [x] Buat screen auth user
-- [ ] Buat screen home
+- [x] Buat screen home
 - [x] Buat screen ticket/travel
 - [x] Buat screen booking
 - [x] Buat screen payment jika ada
@@ -97,7 +97,7 @@ Checklist ini mengikuti instruksi project dan scope terbaru: **Flutter app hanya
 
 - [x] `flutter create` berhasil
 - [x] `flutter pub get` berhasil saat create
-- [ ] `dart format .`
+- [x] `dart format .`
 - [x] `flutter analyze`
 - [x] `flutter test`
 - [x] Smoke test `flutter run -d chrome`

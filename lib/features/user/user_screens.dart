@@ -177,16 +177,35 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class FlightsScreen extends ConsumerWidget {
+class FlightsScreen extends ConsumerStatefulWidget {
   const FlightsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FlightsScreen> createState() => _FlightsScreenState();
+}
+
+class _FlightsScreenState extends ConsumerState<FlightsScreen> {
+  SortOption _sort = SortOption.departureAsc;
+  final Set<String> _airlineIds = {};
+  final Set<TimeFilter> _timeFilters = {};
+  int? _maxPrice;
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(appStateProvider);
     final controller = ref.read(appStateProvider.notifier);
-    final flights = controller.searchFlights(sort: SortOption.departureAsc);
+    final baseFlights = controller.searchFlights(sort: _sort);
+    final flights = controller.searchFlights(
+      sort: _sort,
+      airlineIds: _airlineIds,
+      timeFilters: _timeFilters,
+      maxPrice: _maxPrice,
+    );
     final from = _airportById(state.airports, state.search.from);
     final to = _airportById(state.airports, state.search.to);
+    final availableAirlines = _availableAirlines(baseFlights);
+    final activeFilterCount =
+        _airlineIds.length + _timeFilters.length + (_maxPrice == null ? 0 : 1);
 
     return AppScaffold(
       title: 'Penerbangan',
@@ -206,34 +225,199 @@ class FlightsScreen extends ConsumerWidget {
                 Text(
                     '${AppFormatters.date(state.search.departureDate)} • ${state.search.passengers} penumpang • ${state.search.seatClass.label}'),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: const [
-                    _SmallChip(icon: Icons.tune, label: 'Filter'),
-                    _SmallChip(icon: Icons.sort, label: 'Termurah / tercepat'),
-                    _SmallChip(
-                        icon: Icons.calendar_month, label: 'Tanggal fleksibel'),
-                  ],
+                _FlightFilterPanel(
+                  airlines: availableAirlines,
+                  selectedAirlineIds: _airlineIds,
+                  selectedTimeFilters: _timeFilters,
+                  maxPrice: _maxPrice,
+                  sort: _sort,
+                  onToggleAirline: _toggleAirline,
+                  onToggleTime: _toggleTime,
+                  onPriceChanged: (value) => setState(() => _maxPrice = value),
+                  onSortChanged: (value) => setState(() => _sort = value),
+                  onClear: _clearFilters,
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          Text('${flights.length} penerbangan ditemukan',
-              style: Theme.of(context)
-                  .textTheme
-                  .titleLarge
-                  ?.copyWith(fontWeight: FontWeight.bold)),
+          Row(
+            children: [
+              Expanded(
+                child: Text('${flights.length} penerbangan ditemukan',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold)),
+              ),
+              if (activeFilterCount > 0)
+                TextButton.icon(
+                  onPressed: _clearFilters,
+                  icon: const Icon(Icons.close, size: 18),
+                  label: Text('Reset ($activeFilterCount)'),
+                ),
+            ],
+          ),
           const SizedBox(height: 10),
           if (flights.isEmpty)
             const SectionCard(
                 child: Text(
-                    'Tidak ada penerbangan untuk pencarian ini. Coba ubah tanggal, rute, atau kelas.'))
+                    'Tidak ada penerbangan untuk filter ini. Coba ubah maskapai, waktu, harga, tanggal, rute, atau kelas.'))
           else
             for (final flight in flights) FlightCard(flight: flight),
         ],
       ),
+    );
+  }
+
+  List<Airline> _availableAirlines(List<Flight> flights) {
+    final byId = <String, Airline>{};
+    for (final flight in flights) {
+      byId[flight.airline.id] = flight.airline;
+    }
+    return byId.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  void _toggleAirline(String airlineId) {
+    setState(() {
+      if (!_airlineIds.remove(airlineId)) {
+        _airlineIds.add(airlineId);
+      }
+    });
+  }
+
+  void _toggleTime(TimeFilter filter) {
+    setState(() {
+      if (!_timeFilters.remove(filter)) {
+        _timeFilters.add(filter);
+      }
+    });
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _airlineIds.clear();
+      _timeFilters.clear();
+      _maxPrice = null;
+    });
+  }
+}
+
+class _FlightFilterPanel extends StatelessWidget {
+  const _FlightFilterPanel({
+    required this.airlines,
+    required this.selectedAirlineIds,
+    required this.selectedTimeFilters,
+    required this.maxPrice,
+    required this.sort,
+    required this.onToggleAirline,
+    required this.onToggleTime,
+    required this.onPriceChanged,
+    required this.onSortChanged,
+    required this.onClear,
+  });
+
+  final List<Airline> airlines;
+  final Set<String> selectedAirlineIds;
+  final Set<TimeFilter> selectedTimeFilters;
+  final int? maxPrice;
+  final SortOption sort;
+  final ValueChanged<String> onToggleAirline;
+  final ValueChanged<TimeFilter> onToggleTime;
+  final ValueChanged<int?> onPriceChanged;
+  final ValueChanged<SortOption> onSortChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    const priceOptions = [1000000, 1250000, 1500000, 2000000];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<SortOption>(
+          initialValue: sort,
+          decoration: const InputDecoration(
+            labelText: 'Urutkan',
+            prefixIcon: Icon(Icons.sort),
+          ),
+          items: [
+            for (final option in SortOption.values)
+              DropdownMenuItem(value: option, child: Text(_sortLabel(option)))
+          ],
+          onChanged: (value) {
+            if (value != null) onSortChanged(value);
+          },
+        ),
+        const SizedBox(height: 14),
+        Text('Maskapai', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        if (airlines.isEmpty)
+          Text('Belum ada maskapai pada hasil dasar.',
+              style: Theme.of(context).textTheme.bodySmall)
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final airline in airlines)
+                FilterChip(
+                  avatar: CircleAvatar(
+                    child: Text(airline.code,
+                        style: const TextStyle(fontSize: 10)),
+                  ),
+                  label: Text(airline.name),
+                  selected: selectedAirlineIds.contains(airline.id),
+                  onSelected: (_) => onToggleAirline(airline.id),
+                ),
+            ],
+          ),
+        const SizedBox(height: 14),
+        Text('Waktu berangkat', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final filter in TimeFilter.values)
+              FilterChip(
+                avatar: Icon(_timeFilterIcon(filter), size: 18),
+                label: Text(_timeFilterLabel(filter)),
+                selected: selectedTimeFilters.contains(filter),
+                onSelected: (_) => onToggleTime(filter),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text('Harga maksimal', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('Semua harga'),
+              selected: maxPrice == null,
+              onSelected: (_) => onPriceChanged(null),
+            ),
+            for (final price in priceOptions)
+              ChoiceChip(
+                label: Text('≤ ${AppFormatters.rupiah(price)}'),
+                selected: maxPrice == price,
+                onSelected: (_) => onPriceChanged(price),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: onClear,
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Hapus filter'),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -424,21 +608,48 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 children: [
                   const _StepBadge(number: '1', title: 'Data Penumpang'),
                   const SizedBox(height: 12),
-                  TextFormField(controller: _fullName, decoration: const InputDecoration(labelText: 'Nama lengkap', prefixIcon: Icon(Icons.person_outline)), validator: AppValidators.passengerName),
+                  TextFormField(
+                      controller: _fullName,
+                      decoration: const InputDecoration(
+                          labelText: 'Nama lengkap',
+                          prefixIcon: Icon(Icons.person_outline)),
+                      validator: AppValidators.passengerName),
                   const SizedBox(height: 12),
                   SegmentedButton<IdType>(
-                    segments: const [ButtonSegment(value: IdType.ktp, label: Text('KTP')), ButtonSegment(value: IdType.paspor, label: Text('Paspor'))],
+                    segments: const [
+                      ButtonSegment(value: IdType.ktp, label: Text('KTP')),
+                      ButtonSegment(value: IdType.paspor, label: Text('Paspor'))
+                    ],
                     selected: {_idType},
-                    onSelectionChanged: (value) => setState(() => _idType = value.first),
+                    onSelectionChanged: (value) =>
+                        setState(() => _idType = value.first),
                   ),
                   const SizedBox(height: 12),
-                  TextFormField(controller: _idNumber, decoration: const InputDecoration(labelText: 'Nomor identitas', prefixIcon: Icon(Icons.badge_outlined)), validator: AppValidators.idNumber),
+                  TextFormField(
+                      controller: _idNumber,
+                      decoration: const InputDecoration(
+                          labelText: 'Nomor identitas',
+                          prefixIcon: Icon(Icons.badge_outlined)),
+                      validator: AppValidators.idNumber),
                   const Divider(height: 28),
                   const _StepBadge(number: '2', title: 'Kontak'),
                   const SizedBox(height: 12),
-                  TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email kontak', prefixIcon: Icon(Icons.email_outlined)), validator: AppValidators.email),
+                  TextFormField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                          labelText: 'Email kontak',
+                          prefixIcon: Icon(Icons.email_outlined)),
+                      validator: AppValidators.email),
                   const SizedBox(height: 12),
-                  TextFormField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Nomor telepon', prefixIcon: Icon(Icons.phone_outlined), hintText: '081234567890'), validator: AppValidators.indonesianPhone),
+                  TextFormField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                          labelText: 'Nomor telepon',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                          hintText: '081234567890'),
+                      validator: AppValidators.indonesianPhone),
                   const Divider(height: 28),
                   const _StepBadge(number: '3', title: 'Pilih Kursi'),
                   const SizedBox(height: 12),
@@ -446,18 +657,39 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     flight: flight,
                     seats: seats,
                     selectedSeatLabel: _selectedSeatLabel,
-                    onSeatSelected: (seat) => setState(() => _selectedSeatLabel = seat?.seatLabel),
+                    onSeatSelected: (seat) =>
+                        setState(() => _selectedSeatLabel = seat?.seatLabel),
                   ),
                   const Divider(height: 28),
                   const _StepBadge(number: '4', title: 'Ringkasan'),
                   const SizedBox(height: 12),
-                  _InfoRow(icon: Icons.event_seat_outlined, label: 'Seat', value: _selectedSeatLabel ?? 'Belum dipilih'),
-                  _InfoRow(icon: Icons.people_outline, label: 'Penumpang', value: '1 orang'),
-                  _InfoRow(icon: Icons.airplane_ticket_outlined, label: 'Harga tiket', value: AppFormatters.rupiah(flight.price)),
-                  _InfoRow(icon: Icons.airline_seat_recline_extra, label: 'Tambahan seat', value: AppFormatters.rupiah(seatModifier)),
-                  _InfoRow(icon: Icons.payments_outlined, label: 'Total', value: AppFormatters.rupiah(totalPrice)),
+                  _InfoRow(
+                      icon: Icons.event_seat_outlined,
+                      label: 'Seat',
+                      value: _selectedSeatLabel ?? 'Belum dipilih'),
+                  _InfoRow(
+                      icon: Icons.people_outline,
+                      label: 'Penumpang',
+                      value: '1 orang'),
+                  _InfoRow(
+                      icon: Icons.airplane_ticket_outlined,
+                      label: 'Harga tiket',
+                      value: AppFormatters.rupiah(flight.price)),
+                  _InfoRow(
+                      icon: Icons.airline_seat_recline_extra,
+                      label: 'Tambahan seat',
+                      value: AppFormatters.rupiah(seatModifier)),
+                  _InfoRow(
+                      icon: Icons.payments_outlined,
+                      label: 'Total',
+                      value: AppFormatters.rupiah(totalPrice)),
                   const SizedBox(height: 14),
-                  FilledButton.icon(onPressed: () => _confirmBooking(context, controller, flight, selectedSeat, totalPrice), icon: const Icon(Icons.lock_outline), label: Text('Konfirmasi & Bayar ${AppFormatters.rupiah(totalPrice)}')),
+                  FilledButton.icon(
+                      onPressed: () => _confirmBooking(context, controller,
+                          flight, selectedSeat, totalPrice),
+                      icon: const Icon(Icons.lock_outline),
+                      label: Text(
+                          'Konfirmasi & Bayar ${AppFormatters.rupiah(totalPrice)}')),
                 ],
               ),
             ),
@@ -477,7 +709,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     return null;
   }
 
-  Future<void> _confirmBooking(BuildContext context, AppController controller, Flight flight, FlightSeat? selectedSeat, int totalPrice) async {
+  Future<void> _confirmBooking(BuildContext context, AppController controller,
+      Flight flight, FlightSeat? selectedSeat, int totalPrice) async {
     if (!_formKey.currentState!.validate()) return;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -488,19 +721,32 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('${flight.airline.name} • ${flight.flightNumber}'),
-            Text('${flight.departureAirport.code} -> ${flight.arrivalAirport.code}'),
+            Text(
+                '${flight.departureAirport.code} -> ${flight.arrivalAirport.code}'),
             Text('Penumpang: ${_fullName.text.trim()}'),
             Text('Seat: ${selectedSeat?.seatLabel ?? 'Otomatis'}'),
             Text('Total: ${AppFormatters.rupiah(totalPrice)}'),
           ],
         ),
-        actions: [TextButton(onPressed: () => context.pop(false), child: const Text('Batal')), FilledButton(onPressed: () => context.pop(true), child: const Text('Buat Booking'))],
+        actions: [
+          TextButton(
+              onPressed: () => context.pop(false), child: const Text('Batal')),
+          FilledButton(
+              onPressed: () => context.pop(true),
+              child: const Text('Buat Booking'))
+        ],
       ),
     );
     if (confirmed != true || !context.mounted) return;
     final booking = controller.createBooking(
       flight: flight,
-      passengers: [PassengerInput(fullName: _fullName.text.trim(), idType: _idType, idNumber: _idNumber.text.trim(), seatNumber: selectedSeat?.seatLabel)],
+      passengers: [
+        PassengerInput(
+            fullName: _fullName.text.trim(),
+            idType: _idType,
+            idNumber: _idNumber.text.trim(),
+            seatNumber: selectedSeat?.seatLabel)
+      ],
       contactEmail: _email.text.trim(),
       contactPhone: _phone.text.trim(),
     );
@@ -509,7 +755,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 }
 
 class _SeatMap extends StatelessWidget {
-  const _SeatMap({required this.flight, required this.seats, required this.selectedSeatLabel, required this.onSeatSelected});
+  const _SeatMap(
+      {required this.flight,
+      required this.seats,
+      required this.selectedSeatLabel,
+      required this.onSeatSelected});
   final Flight flight;
   final List<FlightSeat> seats;
   final String? selectedSeatLabel;
@@ -517,31 +767,44 @@ class _SeatMap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final classSeats = seats.where((seat) => seat.seatClass == flight.seatClass).toList()
-      ..sort((a, b) {
-        final row = a.rowNumber.compareTo(b.rowNumber);
-        if (row != 0) return row;
-        return a.columnLabel.compareTo(b.columnLabel);
-      });
+    final classSeats =
+        seats.where((seat) => seat.seatClass == flight.seatClass).toList()
+          ..sort((a, b) {
+            final row = a.rowNumber.compareTo(b.rowNumber);
+            if (row != 0) return row;
+            return a.columnLabel.compareTo(b.columnLabel);
+          });
 
     if (classSeats.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(16)),
-        child: const Text('Seat map belum tersedia. Kursi akan ditentukan otomatis.'),
+        decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(16)),
+        child: const Text(
+            'Seat map belum tersedia. Kursi akan ditentukan otomatis.'),
       );
     }
 
-    final rows = <int>{for (final seat in classSeats) seat.rowNumber}.toList()..sort();
-    final columns = flight.aircraftType?.columns ?? ['A', 'B', 'C', null, 'D', 'E', 'F'];
+    final rows = <int>{for (final seat in classSeats) seat.rowNumber}.toList()
+      ..sort();
+    final columns =
+        flight.aircraftType?.columns ?? ['A', 'B', 'C', null, 'D', 'E', 'F'];
 
     return Column(
       children: [
         Container(
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(18)),
-          child: Column(children: [Icon(Icons.flight, color: Theme.of(context).colorScheme.primary), Text('Depan Pesawat', style: Theme.of(context).textTheme.labelMedium)]),
+          decoration: BoxDecoration(
+              color:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(18)),
+          child: Column(children: [
+            Icon(Icons.flight, color: Theme.of(context).colorScheme.primary),
+            Text('Depan Pesawat',
+                style: Theme.of(context).textTheme.labelMedium)
+          ]),
         ),
         const SizedBox(height: 12),
         for (final row in rows)
@@ -550,12 +813,19 @@ class _SeatMap extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SizedBox(width: 26, child: Text('$row', textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelSmall)),
+                SizedBox(
+                    width: 26,
+                    child: Text('$row',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelSmall)),
                 for (final column in columns)
                   if (column == null)
                     const SizedBox(width: 18)
                   else
-                    _SeatButton(seat: _seatAt(classSeats, row, column), selected: selectedSeatLabel == '$row$column', onSeatSelected: onSeatSelected),
+                    _SeatButton(
+                        seat: _seatAt(classSeats, row, column),
+                        selected: selectedSeatLabel == '$row$column',
+                        onSeatSelected: onSeatSelected),
               ],
             ),
           ),
@@ -565,10 +835,16 @@ class _SeatMap extends StatelessWidget {
           spacing: 10,
           runSpacing: 8,
           children: const [
-            _SeatLegend(color: Colors.white, borderColor: Color(0xFF0284C7), label: 'Tersedia'),
+            _SeatLegend(
+                color: Colors.white,
+                borderColor: Color(0xFF0284C7),
+                label: 'Tersedia'),
             _SeatLegend(color: Color(0xFF0284C7), label: 'Dipilih'),
             _SeatLegend(color: Color(0xFFE2E8F0), label: 'Terisi'),
-            _SeatLegend(color: Color(0xFFFFF7ED), borderColor: Color(0xFFF97316), label: 'Extra'),
+            _SeatLegend(
+                color: Color(0xFFFFF7ED),
+                borderColor: Color(0xFFF97316),
+                label: 'Extra'),
           ],
         ),
       ],
@@ -584,7 +860,10 @@ class _SeatMap extends StatelessWidget {
 }
 
 class _SeatButton extends StatelessWidget {
-  const _SeatButton({required this.seat, required this.selected, required this.onSeatSelected});
+  const _SeatButton(
+      {required this.seat,
+      required this.selected,
+      required this.onSeatSelected});
   final FlightSeat? seat;
   final bool selected;
   final ValueChanged<FlightSeat?> onSeatSelected;
@@ -619,16 +898,28 @@ class _SeatButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: Tooltip(
-        message: seat == null ? 'Tidak tersedia' : '${seat!.seatLabel}${isExtra ? ' +${AppFormatters.rupiah(seat!.priceModifier)}' : ''}',
+        message: seat == null
+            ? 'Tidak tersedia'
+            : '${seat!.seatLabel}${isExtra ? ' +${AppFormatters.rupiah(seat!.priceModifier)}' : ''}',
         child: InkWell(
+          key: ValueKey(
+              'seat-${seat?.flightId ?? 'none'}-${seat?.seatLabel ?? 'none'}'),
           borderRadius: BorderRadius.circular(10),
-          onTap: isAvailable ? () => onSeatSelected(selected ? null : seat) : null,
+          onTap:
+              isAvailable ? () => onSeatSelected(selected ? null : seat) : null,
           child: Container(
             width: 38,
             height: 38,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: background, border: Border.all(color: border, width: 1.5), borderRadius: BorderRadius.circular(10)),
-            child: Text(seat?.columnLabel ?? '-', style: TextStyle(color: foreground, fontWeight: FontWeight.bold, fontSize: 12)),
+            decoration: BoxDecoration(
+                color: background,
+                border: Border.all(color: border, width: 1.5),
+                borderRadius: BorderRadius.circular(10)),
+            child: Text(seat?.columnLabel ?? '-',
+                style: TextStyle(
+                    color: foreground,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12)),
           ),
         ),
       ),
@@ -637,7 +928,8 @@ class _SeatButton extends StatelessWidget {
 }
 
 class _SeatLegend extends StatelessWidget {
-  const _SeatLegend({required this.color, required this.label, this.borderColor});
+  const _SeatLegend(
+      {required this.color, required this.label, this.borderColor});
   final Color color;
   final Color? borderColor;
   final String label;
@@ -647,7 +939,13 @@ class _SeatLegend extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(width: 14, height: 14, decoration: BoxDecoration(color: color, border: Border.all(color: borderColor ?? color), borderRadius: BorderRadius.circular(4))),
+        Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+                color: color,
+                border: Border.all(color: borderColor ?? color),
+                borderRadius: BorderRadius.circular(4))),
         const SizedBox(width: 4),
         Text(label, style: Theme.of(context).textTheme.labelSmall),
       ],
@@ -683,13 +981,16 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   void _tick() {
     final controller = ref.read(appStateProvider.notifier);
     final booking = controller.bookingById(widget.bookingId);
-    if (booking == null || booking.expiresAt == null || booking.status != BookingStatus.pending) {
+    if (booking == null ||
+        booking.expiresAt == null ||
+        booking.status != BookingStatus.pending) {
       if (mounted) setState(() => _remaining = Duration.zero);
       return;
     }
-    final remaining = booking.expiresAt!.difference(DateTime.now());
+    final now = DateTime.now();
+    final remaining = booking.expiresAt!.difference(now);
     if (remaining.isNegative || remaining == Duration.zero) {
-      controller.expireBooking(booking.id);
+      controller.expireOverdueBookings(now: now);
       if (mounted) setState(() => _remaining = Duration.zero);
       return;
     }
@@ -699,7 +1000,11 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.read(appStateProvider.notifier);
-    final booking = ref.watch(appStateProvider).bookings.where((item) => item.id == widget.bookingId).firstOrNull;
+    final booking = ref
+        .watch(appStateProvider)
+        .bookings
+        .where((item) => item.id == widget.bookingId)
+        .firstOrNull;
     if (booking == null) {
       return const _NotFound(message: 'Booking tidak ditemukan');
     }
@@ -714,19 +1019,42 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
         children: [
           _PaymentHeader(booking: booking),
           const SizedBox(height: 12),
-          _CountdownCard(remaining: _remaining, isExpired: isExpired, isPending: isPending),
+          _CountdownCard(
+              remaining: _remaining,
+              isExpired: isExpired,
+              isPending: isPending),
           const SizedBox(height: 12),
           SectionCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionHeader(title: 'Detail Pembayaran', subtitle: 'Simulasi Midtrans Snap untuk mode mock', icon: Icons.credit_card),
+                const _SectionHeader(
+                    title: 'Detail Pembayaran',
+                    subtitle: 'Simulasi Midtrans Snap untuk mode mock',
+                    icon: Icons.credit_card),
                 const SizedBox(height: 12),
-                _InfoRow(icon: Icons.confirmation_number_outlined, label: 'Kode booking', value: booking.bookingCode),
-                _InfoRow(icon: Icons.flight_takeoff, label: 'Rute', value: '${booking.flight.departureAirport.code} -> ${booking.flight.arrivalAirport.code}'),
-                _InfoRow(icon: Icons.payments_outlined, label: 'Total', value: AppFormatters.rupiah(booking.totalPrice)),
-                if (booking.expiresAt != null) _InfoRow(icon: Icons.timer_outlined, label: 'Batas bayar', value: AppFormatters.time(booking.expiresAt!)),
-                _InfoRow(icon: Icons.info_outline, label: 'Status', value: booking.status.label),
+                _InfoRow(
+                    icon: Icons.confirmation_number_outlined,
+                    label: 'Kode booking',
+                    value: booking.bookingCode),
+                _InfoRow(
+                    icon: Icons.flight_takeoff,
+                    label: 'Rute',
+                    value:
+                        '${booking.flight.departureAirport.code} -> ${booking.flight.arrivalAirport.code}'),
+                _InfoRow(
+                    icon: Icons.payments_outlined,
+                    label: 'Total',
+                    value: AppFormatters.rupiah(booking.totalPrice)),
+                if (booking.expiresAt != null)
+                  _InfoRow(
+                      icon: Icons.timer_outlined,
+                      label: 'Batas bayar',
+                      value: AppFormatters.time(booking.expiresAt!)),
+                _InfoRow(
+                    icon: Icons.info_outline,
+                    label: 'Status',
+                    value: booking.status.label),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   onPressed: isPending && !isExpired
@@ -736,7 +1064,9 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                         }
                       : null,
                   icon: const Icon(Icons.verified_outlined),
-                  label: Text(isExpired ? 'Booking Kedaluwarsa' : 'Simulasikan Pembayaran Berhasil'),
+                  label: Text(isExpired
+                      ? 'Booking Kedaluwarsa'
+                      : 'Simulasikan Pembayaran Berhasil'),
                 ),
                 if (isExpired) ...[
                   const SizedBox(height: 8),
@@ -756,14 +1086,18 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
 }
 
 class _CountdownCard extends StatelessWidget {
-  const _CountdownCard({required this.remaining, required this.isExpired, required this.isPending});
+  const _CountdownCard(
+      {required this.remaining,
+      required this.isExpired,
+      required this.isPending});
   final Duration remaining;
   final bool isExpired;
   final bool isPending;
 
   @override
   Widget build(BuildContext context) {
-    final color = isExpired ? Colors.red : Theme.of(context).colorScheme.primary;
+    final color =
+        isExpired ? Colors.red : Theme.of(context).colorScheme.primary;
     final text = isExpired
         ? 'Waktu pembayaran habis'
         : isPending
@@ -781,14 +1115,19 @@ class _CountdownCard extends StatelessWidget {
           CircleAvatar(
             backgroundColor: color.withValues(alpha: 0.12),
             foregroundColor: color,
-            child: Icon(isExpired ? Icons.timer_off_outlined : Icons.timer_outlined),
+            child: Icon(
+                isExpired ? Icons.timer_off_outlined : Icons.timer_outlined),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(text, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, color: color)),
+                Text(text,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.bold, color: color)),
                 Text(subtitle),
               ],
             ),
@@ -980,26 +1319,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 children: [
                   CircleAvatar(
                     radius: 44,
-                    backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-                    child: Icon(Icons.person, size: 44, color: Theme.of(context).colorScheme.primary),
+                    backgroundColor:
+                        Theme.of(context).colorScheme.primaryContainer,
+                    child: Icon(Icons.person,
+                        size: 44, color: Theme.of(context).colorScheme.primary),
                   ),
                   const SizedBox(height: 12),
-                  Text(profile.email, style: Theme.of(context).textTheme.bodyMedium),
+                  Text(profile.email,
+                      style: Theme.of(context).textTheme.bodyMedium),
                   const SizedBox(height: 18),
                   TextFormField(
                     controller: _fullName,
-                    decoration: const InputDecoration(labelText: 'Nama lengkap', prefixIcon: Icon(Icons.person_outline)),
+                    decoration: const InputDecoration(
+                        labelText: 'Nama lengkap',
+                        prefixIcon: Icon(Icons.person_outline)),
                     validator: AppValidators.profileName,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _phone,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Nomor telepon', prefixIcon: Icon(Icons.phone_outlined), hintText: '081234567890'),
+                    decoration: const InputDecoration(
+                        labelText: 'Nomor telepon',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                        hintText: '081234567890'),
                     validator: AppValidators.indonesianPhone,
                   ),
                   const SizedBox(height: 12),
-                  _InfoRow(icon: Icons.shield_outlined, label: 'Role app', value: 'User'),
+                  _InfoRow(
+                      icon: Icons.shield_outlined,
+                      label: 'Role app',
+                      value: 'User'),
                   const SizedBox(height: 16),
                   FilledButton.icon(
                     onPressed: () => _saveProfile(context, profile),
@@ -1020,7 +1370,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             const SizedBox(height: 12),
             const SectionCard(
-              child: Text('Avatar upload dari website menggunakan file input dan Supabase Storage. Di app Flutter fitur upload native membutuhkan package file picker/image picker tambahan.'),
+              child: Text(
+                  'Avatar upload dari website menggunakan file input dan Supabase Storage. Di app Flutter fitur upload native membutuhkan package file picker/image picker tambahan.'),
             ),
           ],
         ),
@@ -1036,7 +1387,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             phone: _phone.text.trim(),
           ),
         );
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profil berhasil diperbarui')));
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profil berhasil diperbarui')));
   }
 }
 
@@ -1073,13 +1425,34 @@ class RescheduleScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionHeader(title: 'Ubah Jadwal', subtitle: 'Pilih penerbangan pengganti dengan rute dan kelas yang sama', icon: Icons.swap_horiz),
+                const _SectionHeader(
+                    title: 'Ubah Jadwal',
+                    subtitle:
+                        'Pilih penerbangan pengganti dengan rute dan kelas yang sama',
+                    icon: Icons.swap_horiz),
                 const SizedBox(height: 12),
-                _InfoRow(icon: Icons.confirmation_number_outlined, label: 'Booking', value: booking.bookingCode),
-                _InfoRow(icon: Icons.flight_takeoff, label: 'Rute', value: '${booking.flight.departureAirport.code} -> ${booking.flight.arrivalAirport.code}'),
-                _InfoRow(icon: Icons.event_seat_outlined, label: 'Kelas', value: booking.flight.seatClass.label),
-                _InfoRow(icon: Icons.repeat, label: 'Reschedule', value: '${booking.rescheduleCount}/${AppConstants.maxReschedules} kali'),
-                _InfoRow(icon: Icons.payments_outlined, label: 'Biaya admin', value: AppFormatters.rupiah(AppConstants.rescheduleFee)),
+                _InfoRow(
+                    icon: Icons.confirmation_number_outlined,
+                    label: 'Booking',
+                    value: booking.bookingCode),
+                _InfoRow(
+                    icon: Icons.flight_takeoff,
+                    label: 'Rute',
+                    value:
+                        '${booking.flight.departureAirport.code} -> ${booking.flight.arrivalAirport.code}'),
+                _InfoRow(
+                    icon: Icons.event_seat_outlined,
+                    label: 'Kelas',
+                    value: booking.flight.seatClass.label),
+                _InfoRow(
+                    icon: Icons.repeat,
+                    label: 'Reschedule',
+                    value:
+                        '${booking.rescheduleCount}/${AppConstants.maxReschedules} kali'),
+                _InfoRow(
+                    icon: Icons.payments_outlined,
+                    label: 'Biaya admin',
+                    value: AppFormatters.rupiah(AppConstants.rescheduleFee)),
               ],
             ),
           ),
@@ -1096,16 +1469,23 @@ class RescheduleScreen extends ConsumerWidget {
               ),
             )
           else if (replacements.isEmpty)
-            const SectionCard(child: Text('Belum ada penerbangan pengganti untuk rute dan kelas yang sama.'))
+            const SectionCard(
+                child: Text(
+                    'Belum ada penerbangan pengganti untuk rute dan kelas yang sama.'))
           else ...[
-            Text('Pilih penerbangan baru', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+            Text('Pilih penerbangan baru',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
             for (final flight in replacements)
               _RescheduleFlightCard(
                 booking: booking,
                 flight: flight,
                 quote: controller.quoteReschedule(booking, flight),
-                onConfirm: () => _confirmReschedule(context, controller, booking, flight),
+                onConfirm: () =>
+                    _confirmReschedule(context, controller, booking, flight),
               ),
           ],
         ],
@@ -1120,14 +1500,16 @@ class RescheduleScreen extends ConsumerWidget {
     if (booking.rescheduleCount >= AppConstants.maxReschedules) {
       return 'Booking ini sudah mencapai batas maksimal ${AppConstants.maxReschedules} kali reschedule.';
     }
-    final hoursBeforeDeparture = booking.flight.departureTime.difference(DateTime.now()).inHours;
+    final hoursBeforeDeparture =
+        booking.flight.departureTime.difference(DateTime.now()).inHours;
     if (hoursBeforeDeparture < 24) {
       return 'Reschedule hanya dapat dilakukan minimal 24 jam sebelum keberangkatan.';
     }
     return null;
   }
 
-  Future<void> _confirmReschedule(BuildContext context, AppController controller, Booking booking, Flight newFlight) async {
+  Future<void> _confirmReschedule(BuildContext context,
+      AppController controller, Booking booking, Flight newFlight) async {
     final quote = controller.quoteReschedule(booking, newFlight);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1138,29 +1520,41 @@ class RescheduleScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('Penerbangan baru: ${newFlight.flightNumber}'),
-            Text('Tanggal: ${AppFormatters.shortDate(newFlight.departureTime)} ${AppFormatters.time(newFlight.departureTime)}'),
+            Text(
+                'Tanggal: ${AppFormatters.shortDate(newFlight.departureTime)} ${AppFormatters.time(newFlight.departureTime)}'),
             const SizedBox(height: 8),
-            Text('Selisih harga: ${AppFormatters.rupiah(quote.priceDifference)}'),
-            Text('Biaya reschedule: ${AppFormatters.rupiah(quote.rescheduleFee)}'),
+            Text(
+                'Selisih harga: ${AppFormatters.rupiah(quote.priceDifference)}'),
+            Text(
+                'Biaya reschedule: ${AppFormatters.rupiah(quote.rescheduleFee)}'),
             Text('Harus dibayar: ${AppFormatters.rupiah(quote.amountDue)}'),
-            if (quote.credit > 0) Text('Credit balance: ${AppFormatters.rupiah(quote.credit)}'),
+            if (quote.credit > 0)
+              Text('Credit balance: ${AppFormatters.rupiah(quote.credit)}'),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => context.pop(false), child: const Text('Batal')),
-          FilledButton(onPressed: () => context.pop(true), child: const Text('Konfirmasi')),
+          TextButton(
+              onPressed: () => context.pop(false), child: const Text('Batal')),
+          FilledButton(
+              onPressed: () => context.pop(true),
+              child: const Text('Konfirmasi')),
         ],
       ),
     );
     if (confirmed != true || !context.mounted) return;
     controller.completeReschedule(booking, newFlight);
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Reschedule berhasil diperbarui')));
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reschedule berhasil diperbarui')));
     context.go('/my-bookings/${booking.id}');
   }
 }
 
 class _RescheduleFlightCard extends StatelessWidget {
-  const _RescheduleFlightCard({required this.booking, required this.flight, required this.quote, required this.onConfirm});
+  const _RescheduleFlightCard(
+      {required this.booking,
+      required this.flight,
+      required this.quote,
+      required this.onConfirm});
   final Booking booking;
   final Flight flight;
   final RescheduleQuote quote;
@@ -1180,23 +1574,42 @@ class _RescheduleFlightCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${flight.airline.name} • ${flight.flightNumber}', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                    Text('${AppFormatters.shortDate(flight.departureTime)} • ${AppFormatters.time(flight.departureTime)}'),
+                    Text('${flight.airline.name} • ${flight.flightNumber}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold)),
+                    Text(
+                        '${AppFormatters.shortDate(flight.departureTime)} • ${AppFormatters.time(flight.departureTime)}'),
                   ],
                 ),
               ),
             ],
           ),
           const Divider(height: 24),
-          _InfoRow(icon: Icons.compare_arrows, label: 'Selisih harga', value: AppFormatters.rupiah(quote.priceDifference)),
-          _InfoRow(icon: Icons.receipt_long_outlined, label: 'Fee', value: AppFormatters.rupiah(quote.rescheduleFee)),
-          _InfoRow(icon: Icons.account_balance_wallet_outlined, label: 'Credit', value: AppFormatters.rupiah(quote.credit)),
-          _InfoRow(icon: Icons.payments_outlined, label: 'Amount due', value: AppFormatters.rupiah(quote.amountDue)),
+          _InfoRow(
+              icon: Icons.compare_arrows,
+              label: 'Selisih harga',
+              value: AppFormatters.rupiah(quote.priceDifference)),
+          _InfoRow(
+              icon: Icons.receipt_long_outlined,
+              label: 'Fee',
+              value: AppFormatters.rupiah(quote.rescheduleFee)),
+          _InfoRow(
+              icon: Icons.account_balance_wallet_outlined,
+              label: 'Credit',
+              value: AppFormatters.rupiah(quote.credit)),
+          _InfoRow(
+              icon: Icons.payments_outlined,
+              label: 'Amount due',
+              value: AppFormatters.rupiah(quote.amountDue)),
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: onConfirm,
             icon: const Icon(Icons.check_circle_outline),
-            label: Text(quote.amountDue > 0 ? 'Pilih & Bayar ${AppFormatters.rupiah(quote.amountDue)}' : 'Pilih Penerbangan Ini'),
+            label: Text(quote.amountDue > 0
+                ? 'Pilih & Bayar ${AppFormatters.rupiah(quote.amountDue)}'
+                : 'Pilih Penerbangan Ini'),
           ),
         ],
       ),
@@ -1495,14 +1908,39 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-class _SmallChip extends StatelessWidget {
-  const _SmallChip({required this.icon, required this.label});
-  final IconData icon;
-  final String label;
+String _sortLabel(SortOption option) {
+  switch (option) {
+    case SortOption.priceAsc:
+      return 'Harga termurah';
+    case SortOption.priceDesc:
+      return 'Harga termahal';
+    case SortOption.departureAsc:
+      return 'Berangkat paling awal';
+    case SortOption.durationAsc:
+      return 'Durasi tercepat';
+  }
+}
 
-  @override
-  Widget build(BuildContext context) =>
-      Chip(avatar: Icon(icon, size: 16), label: Text(label));
+String _timeFilterLabel(TimeFilter filter) {
+  switch (filter) {
+    case TimeFilter.pagi:
+      return 'Pagi (05:00-11:59)';
+    case TimeFilter.siang:
+      return 'Siang (12:00-17:59)';
+    case TimeFilter.malam:
+      return 'Malam (18:00-04:59)';
+  }
+}
+
+IconData _timeFilterIcon(TimeFilter filter) {
+  switch (filter) {
+    case TimeFilter.pagi:
+      return Icons.wb_sunny_outlined;
+    case TimeFilter.siang:
+      return Icons.wb_twilight_outlined;
+    case TimeFilter.malam:
+      return Icons.nights_stay_outlined;
+  }
 }
 
 class _LoginRequired extends StatelessWidget {
