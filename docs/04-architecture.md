@@ -193,7 +193,7 @@ Untuk preference non-sensitif:
 
 Mock dibutuhkan karena SkyTicket Web belum memiliki REST endpoint mobile lengkap untuk:
 
-- login/register mobile
+- Google OAuth mobile session/bootstrap profile
 - home bootstrap
 - flight search REST
 - my bookings list/detail

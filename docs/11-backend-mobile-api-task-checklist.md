@@ -17,10 +17,11 @@ Dokumen terkait:
 
 ## Milestone 0 - Keputusan teknis sebelum coding
 
-- [ ] Putuskan auth strategy final.
-  - [ ] Opsi A: Flutter login lewat `/api/mobile/auth/login` dan memakai bearer token.
-  - [ ] Opsi B: Flutter memakai `supabase_flutter`, backend hanya menerima bearer token untuk server-only actions.
-  - [ ] Catat keputusan di `docs/09-mobile-api-endpoint-plan.md`.
+- [x] Auth strategy final v1: Google OAuth via Supabase seperti SkyTicket.
+  - [x] Email/password login endpoint tidak menjadi target mobile v1.
+  - [x] Register manual tidak menjadi target mobile v1.
+  - [ ] Flutter menjalankan Google OAuth dan menyimpan Supabase session/token.
+  - [ ] Backend membaca bearer token Supabase untuk server-only actions.
 
 - [ ] Putuskan payment strategy Flutter.
   - [ ] External browser redirect via `redirectUrl`.
@@ -75,58 +76,34 @@ Validation checklist:
 - [ ] Tidak memakai cookie SSR sebagai satu-satunya auth source untuk mobile.
 - [ ] Tidak expose service-role key ke client.
 
-## Milestone 2 - Auth endpoints
+## Milestone 2 - Google OAuth session
 
-### `POST /api/mobile/auth/login`
+Mobile auth v1 memakai Google OAuth via Supabase, bukan endpoint email/password.
 
-Target file:
-
-```text
-src/app/api/mobile/auth/login/route.ts
-```
+### Flutter Google OAuth setup
 
 Tasks:
 
-- [ ] Buat route folder `src/app/api/mobile/auth/login/`.
-- [ ] Parse body JSON `email` dan `password`.
-- [ ] Validate email/password wajib.
-- [ ] Login via Supabase Auth.
-- [ ] Ambil profile user.
-- [ ] Reject role selain `user`.
-- [ ] Return `accessToken`, `refreshToken`, dan serialized `profile`.
-- [ ] Return 401 untuk credential salah.
-- [ ] Return 403 untuk admin/non-user.
-- [ ] Return error JSON konsisten.
+- [ ] Tambahkan package Flutter auth yang disetujui (`supabase_flutter` atau kombinasi Google Sign-In + Supabase session exchange).
+- [ ] Konfigurasi Supabase Google provider.
+- [ ] Konfigurasi redirect/deep link untuk Flutter target platform.
+- [ ] Implement tombol masuk Google di `LoginScreen` production mode.
+- [ ] Simpan `accessToken` dan `refreshToken` di `flutter_secure_storage`.
+- [ ] Kirim `Authorization: Bearer <accessToken>` lewat Dio interceptor.
+- [ ] Panggil `GET /api/mobile/me` setelah OAuth untuk bootstrap profile.
+- [ ] Pastikan role selain `user` ditolak oleh backend.
 
 Manual test:
 
-- [ ] Login user valid -> 200.
-- [ ] Password salah -> 401.
-- [ ] Email kosong -> 400.
-- [ ] Admin account -> 403.
+- [ ] User Google valid bisa login.
+- [ ] Supabase session menghasilkan access token.
+- [ ] Token valid bisa memanggil `GET /api/mobile/me`.
+- [ ] Admin/non-user ditolak oleh backend mobile.
 
-### `POST /api/mobile/auth/register` optional
+### Endpoint email/password yang tidak dibuat untuk v1
 
-Target file:
-
-```text
-src/app/api/mobile/auth/register/route.ts
-```
-
-Tasks:
-
-- [ ] Konfirmasi apakah register mobile masuk v1.
-- [ ] Jika ya, parse email/password/fullName/phone.
-- [ ] Validate email/password/fullName/phone.
-- [ ] Sign up via Supabase Auth.
-- [ ] Pastikan profile role `user`.
-- [ ] Return session/profile atau instruksi email verification.
-
-Manual test:
-
-- [ ] Register valid.
-- [ ] Email duplicate.
-- [ ] Phone invalid.
+- [x] `POST /api/mobile/auth/login` tidak dibuat untuk v1.
+- [x] `POST /api/mobile/auth/register` tidak dibuat untuk v1.
 
 ### `POST /api/mobile/auth/logout` optional
 
@@ -484,7 +461,7 @@ Checklist setelah backend P0 siap:
 - [ ] Buat repository abstraction di Flutter.
 - [ ] Implement Dio auth interceptor.
 - [ ] Implement secure token storage.
-- [ ] Implement remote auth login.
+- [ ] Implement remote Google OAuth login.
 - [ ] Implement remote home bootstrap.
 - [ ] Implement remote flight search.
 - [ ] Implement remote my bookings list/detail.

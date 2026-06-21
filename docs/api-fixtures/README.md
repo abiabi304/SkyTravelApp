@@ -12,7 +12,7 @@ Fixture ini dipakai untuk:
 
 | File | Endpoint / Use case |
 |---|---|
-| `auth-login.response.json` | `POST /api/mobile/auth/login` |
+| `google-oauth-session.response.json` | Session/token shape setelah Google OAuth via Supabase |
 | `me.response.json` | `GET /api/mobile/me` |
 | `profile.response.json` | `GET /api/mobile/profile`, `PATCH /api/mobile/profile` |
 | `home-bootstrap.response.json` | `GET /api/mobile/home/bootstrap` |
