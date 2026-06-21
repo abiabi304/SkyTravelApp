@@ -15,6 +15,7 @@ Before making changes, read the project documentation in this order:
 7. `docs/06-ui-screen-list.md`
 8. `docs/07-testing-plan.md`
 9. `docs/08-run-guide.md`
+10. `docs/09-mobile-api-endpoint-plan.md`
 
 Treat those docs as the source of truth. If code and docs disagree, verify against the latest user instruction and update the docs.
 
@@ -93,7 +94,7 @@ lib/
 └── features/
 ```
 
-The app currently uses mock/local state through Riverpod because the source website does not expose complete mobile REST endpoints. Existing SkyTicket endpoints are documented in `docs/05-api-contract.md`.
+The app currently uses mock/local state through Riverpod because the source website does not expose complete mobile REST endpoints. Existing SkyTicket endpoints are documented in `docs/05-api-contract.md`; missing mobile endpoint implementation is tracked in `docs/09-mobile-api-endpoint-plan.md`.
 
 ## Important notes
 
