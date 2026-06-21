@@ -18,17 +18,18 @@ http://localhost:3000
 
 ## Auth/token
 
-Website memakai Supabase SSR cookie session. Untuk Flutter mobile, kontrak production yang disarankan:
+Website memakai Supabase SSR cookie session dan login user SkyTicket mengarah ke Google OAuth. Untuk Flutter mobile, kontrak production yang disarankan adalah **Google OAuth via Supabase**:
 
-- access token disimpan di `flutter_secure_storage`
-- refresh token disimpan di `flutter_secure_storage`
+- Flutter menjalankan Google OAuth dan mendapatkan Supabase session.
+- access token disimpan di `flutter_secure_storage`.
+- refresh token disimpan di `flutter_secure_storage`.
 - request Dio menambahkan header:
 
 ```http
 Authorization: Bearer <access_token>
 ```
 
-Saat ini auth Flutter memakai mock session karena belum ada endpoint mobile auth khusus.
+Saat ini auth Flutter memakai mock session. Untuk production, login/register email-password tidak menjadi target v1; user masuk dengan Google OAuth seperti SkyTicket, lalu endpoint backend memvalidasi bearer token Supabase.
 
 ## Endpoint yang sudah ada di SkyTicket Web
 
@@ -254,10 +255,8 @@ Agar Flutter production tidak bergantung mock, tambahkan endpoint user-only beri
 
 | Method | Endpoint | Kegunaan |
 |---|---|---|
-| POST | `/api/mobile/auth/login` | Login mobile |
-| POST | `/api/mobile/auth/register` | Register mobile |
-| POST | `/api/mobile/auth/logout` | Logout/invalidate token |
-| GET | `/api/mobile/me` | Session/profile bootstrap |
+| GET | `/api/mobile/me` | Session/profile bootstrap dari bearer token Supabase Google OAuth |
+| POST | `/api/mobile/auth/logout` | Optional invalidate/clear session jika dibutuhkan |
 | GET | `/api/mobile/home/bootstrap` | Airports, popular routes, home data |
 | GET | `/api/mobile/flights/search` | Flight search/filter/sort |
 | GET | `/api/mobile/bookings` | My bookings list |

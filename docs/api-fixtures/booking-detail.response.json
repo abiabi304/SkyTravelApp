@@ -1,0 +1,65 @@
+{
+  "booking": {
+    "id": "booking-1",
+    "userId": "user-1",
+    "bookingCode": "SKY240602",
+    "status": "pending",
+    "totalPrice": 1325000,
+    "passengerCount": 1,
+    "contactEmail": "budi@example.com",
+    "contactPhone": "081234567890",
+    "createdAt": "2026-06-21T10:00:00.000Z",
+    "expiresAt": "2026-06-21T10:15:00.000Z",
+    "rescheduleCount": 0,
+    "creditBalance": 0,
+    "flight": {
+      "id": "flt-1",
+      "airline": {
+        "id": "ga",
+        "code": "GA",
+        "name": "Garuda Indonesia",
+        "logoUrl": null
+      },
+      "flightNumber": "GA-401",
+      "departureAirport": {
+        "id": "cgk",
+        "code": "CGK",
+        "name": "Soekarno-Hatta International Airport",
+        "city": "Jakarta",
+        "country": "Indonesia"
+      },
+      "arrivalAirport": {
+        "id": "dps",
+        "code": "DPS",
+        "name": "I Gusti Ngurah Rai International Airport",
+        "city": "Denpasar",
+        "country": "Indonesia"
+      },
+      "departureTime": "2026-06-22T08:15:00.000Z",
+      "arrivalTime": "2026-06-22T10:10:00.000Z",
+      "durationMinutes": 115,
+      "price": 1250000,
+      "seatClass": "economy",
+      "availableSeats": 18
+    },
+    "passengers": [
+      {
+        "id": "passenger-1",
+        "fullName": "Budi Santoso",
+        "idType": "ktp",
+        "idNumber": "3174090101010001",
+        "seatNumber": "10A"
+      }
+    ],
+    "payment": {
+      "id": "payment-1",
+      "bookingId": "booking-1",
+      "orderId": "ORDER-SKY240602",
+      "grossAmount": 1325000,
+      "status": "pending",
+      "snapToken": "mock-snap-token",
+      "snapRedirectUrl": "https://app.sandbox.midtrans.com/snap/v2/vtweb/mock",
+      "paidAt": null
+    }
+  }
+}

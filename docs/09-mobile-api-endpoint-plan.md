@@ -1,6 +1,6 @@
 # 09 - Mobile API Endpoint Plan
 
-Dokumen ini menyiapkan daftar endpoint yang perlu dibuat di project Next.js SkyTicket agar SkyTravel Flutter App bisa berpindah dari mock/local state ke remote/API production. Panduan teknis implementasi route handler Next.js ada di `docs/10-nextjs-mobile-api-implementation-guide.md`; task granular per milestone ada di `docs/11-backend-mobile-api-task-checklist.md`.
+Dokumen ini menyiapkan daftar endpoint yang perlu dibuat di project Next.js SkyTicket agar SkyTravel Flutter App bisa berpindah dari mock/local state ke remote/API production. Panduan teknis implementasi route handler Next.js ada di `docs/10-nextjs-mobile-api-implementation-guide.md`; task granular per milestone ada di `docs/11-backend-mobile-api-task-checklist.md`; contoh response JSON ada di `docs/api-fixtures/`.
 
 ## Scope dan aturan
 
@@ -32,10 +32,9 @@ Authorization: Bearer <access_token>
 
 | Area | Endpoint | Status | Prioritas | Catatan |
 |---|---|---:|---:|---|
-| Auth | `POST /api/mobile/auth/login` | Planned | P0 | Login user mobile dan return session/token. |
-| Auth | `POST /api/mobile/auth/register` | Planned | P1 | Bisa ditunda jika app hanya login demo/user existing. |
-| Auth | `POST /api/mobile/auth/logout` | Planned | P1 | Invalidate/clear session jika memakai server token/session. |
-| Auth | `GET /api/mobile/me` | Planned | P0 | Bootstrap session/profile user. |
+| Auth | Google OAuth via Supabase | Client | P0 | Login/register user mobile memakai Google OAuth seperti SkyTicket. |
+| Auth | `GET /api/mobile/me` | Planned | P0 | Bootstrap session/profile dari bearer token Supabase. |
+| Auth | `POST /api/mobile/auth/logout` | Optional | P2 | Invalidate/clear session jika dibutuhkan; Flutter dapat logout client-side. |
 | Home | `GET /api/mobile/home/bootstrap` | Planned | P0 | Airports, airlines, popular routes, default search data. |
 | Flights | `GET /api/mobile/flights/search` | Planned | P0 | Search/filter/sort flight list untuk app. |
 | Seats | `GET /api/flights/{flightId}/seats` | Existing | P0 | Sudah ada; validasi response agar cocok mobile. |
@@ -59,7 +58,8 @@ Authorization: Bearer <access_token>
 
 ### Fase 0 - Persiapan kontrak
 
-- [ ] Konfirmasi strategi auth mobile: bearer Supabase JWT atau `supabase_flutter` langsung.
+- [x] Strategi auth mobile v1: Google OAuth via Supabase, mengikuti SkyTicket.
+- [ ] Tentukan detail implementasi Flutter OAuth: `supabase_flutter` Google provider/deep link atau package Google Sign-In yang menukar session Supabase.
 - [ ] Tentukan helper server untuk membaca user dari `Authorization: Bearer <token>`.
 - [ ] Samakan format response sukses/error untuk `/api/mobile/**`.
 - [ ] Tambahkan CORS/config jika Flutter web/mobile butuh akses lintas origin.
@@ -67,14 +67,14 @@ Authorization: Bearer <access_token>
 
 ### Fase 1 - Auth dan bootstrap dasar
 
-- [ ] `POST /api/mobile/auth/login`
+- [ ] Implement Google OAuth flow di Flutter dan simpan Supabase session.
 - [ ] `GET /api/mobile/me`
 - [ ] `GET /api/mobile/home/bootstrap`
 - [ ] `GET /api/mobile/flights/search`
 
 Acceptance criteria:
 
-- [ ] Flutter bisa login remote dan menyimpan token.
+- [ ] Flutter bisa login Google OAuth dan menyimpan Supabase session/token.
 - [ ] Flutter bisa refresh state awal tanpa mock airports/airlines/flights.
 - [ ] Search CGK -> DPS mengembalikan list flight sesuai tanggal/kelas/passenger.
 
@@ -137,38 +137,28 @@ Acceptance criteria:
 
 ## Detail kontrak endpoint planned
 
-### `POST /api/mobile/auth/login`
+### Google OAuth mobile session
 
-Request:
+Login/register user mobile v1 mengikuti SkyTicket: **Google OAuth via Supabase**. Karena itu endpoint email/password `POST /api/mobile/auth/login` dan `POST /api/mobile/auth/register` tidak menjadi target v1.
 
-```json
-{
-  "email": "user@skytravel.test",
-  "password": "password"
-}
-```
+Flutter bertanggung jawab untuk:
 
-Response:
+- [ ] Membuka Google OAuth melalui Supabase/mobile OAuth flow.
+- [ ] Menerima Supabase `accessToken` dan `refreshToken`.
+- [ ] Menyimpan token di `flutter_secure_storage`.
+- [ ] Mengirim `Authorization: Bearer <accessToken>` ke endpoint backend.
 
-```json
-{
-  "accessToken": "jwt-access-token",
-  "refreshToken": "jwt-refresh-token",
-  "profile": {
-    "id": "user-id",
-    "fullName": "Budi Santoso",
-    "email": "user@skytravel.test",
-    "phone": "081234567890",
-    "avatarUrl": null,
-    "role": "user"
-  }
-}
+Contoh session setelah Google OAuth tersedia di fixture:
+
+```text
+docs/api-fixtures/google-oauth-session.response.json
 ```
 
 Rules:
 
-- [ ] Reject admin-only login jika endpoint ini khusus mobile user.
-- [ ] Return role `user`; Flutter tidak membuat admin screen.
+- [ ] Backend mobile endpoint memvalidasi bearer token Supabase.
+- [ ] Backend menolak role selain `user`.
+- [ ] Flutter tidak membuat admin screen.
 
 ### `GET /api/mobile/me`
 
@@ -419,7 +409,7 @@ Response:
 
 ## Open decisions
 
-- [ ] Pilih auth strategy final: Next.js mobile auth endpoint atau `supabase_flutter` langsung.
+- [x] Auth strategy final v1: Google OAuth via Supabase seperti SkyTicket; email/password login/register tidak menjadi target v1.
 - [ ] Pilih payment strategy Flutter: external browser redirect, WebView, atau package Midtrans native.
 - [ ] Putuskan apakah endpoint ticket tetap HTML atau ditambah PDF binary.
 - [ ] Putuskan apakah avatar upload masuk scope mobile v1 atau ditunda.

@@ -1,0 +1,5 @@
+{
+  "contentType": "text/html",
+  "bodyPreview": "<!doctype html><html><head><title>E-Ticket SKY240601</title></head><body>...</body></html>",
+  "note": "Endpoint existing /api/tickets/{bookingId}/pdf mengembalikan HTML e-ticket, bukan PDF binary."
+}

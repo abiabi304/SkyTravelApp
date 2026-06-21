@@ -29,7 +29,7 @@ flutter run -d chrome
 2. Buka Home.
 3. Cari penerbangan CGK -> DPS.
 4. Pilih penerbangan.
-5. Jika diminta login, login dengan email mock `user@skytravel.test` dan password bebas.
+5. Jika diminta login pada mode mock, login dengan email mock `user@skytravel.test` dan password bebas. Untuk production, auth target adalah Google OAuth via Supabase.
 6. Isi booking form.
 7. Pilih seat.
 8. Konfirmasi booking.
@@ -41,11 +41,19 @@ flutter run -d chrome
 
 ## Skenario login user
 
+Mode mock saat ini:
+
 - Buka `/login`.
 - Isi email `user@skytravel.test`.
 - Isi password apa pun pada mode mock.
 - Klik masuk.
 - Ekspektasi: user masuk dan diarahkan ke home.
+
+Target production:
+
+- User masuk dengan Google OAuth via Supabase.
+- Backend endpoint mobile memvalidasi bearer token Supabase.
+- Email/password register/login manual tidak menjadi target v1.
 
 ## Guard user route
 

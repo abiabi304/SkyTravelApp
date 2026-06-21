@@ -1,0 +1,17 @@
+{
+  "reschedule_id": "reschedule-1",
+  "amount_due": 50000,
+  "requires_payment": true,
+  "new_total": 1300000,
+  "price_difference": 0,
+  "reschedule_fee": 50000,
+  "credit": 0,
+  "newFlight": {
+    "id": "flt-2",
+    "flightNumber": "QG-502",
+    "departureTime": "2026-06-22T13:00:00.000Z",
+    "arrivalTime": "2026-06-22T14:55:00.000Z",
+    "price": 1250000,
+    "seatClass": "economy"
+  }
+}

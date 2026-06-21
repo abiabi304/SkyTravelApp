@@ -1,0 +1,4 @@
+{
+  "snapToken": "mock-midtrans-snap-token",
+  "redirectUrl": "https://app.sandbox.midtrans.com/snap/v2/vtweb/mock-midtrans-snap-token"
+}

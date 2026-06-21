@@ -1,0 +1,9 @@
+{
+  "snapToken": "mock-reschedule-snap-token",
+  "redirectUrl": "https://app.sandbox.midtrans.com/snap/v2/vtweb/mock-reschedule-snap-token",
+  "reschedule": {
+    "id": "reschedule-1",
+    "status": "pending",
+    "amountDue": 50000
+  }
+}

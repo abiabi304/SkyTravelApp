@@ -1,0 +1,14 @@
+{
+  "provider": "google",
+  "accessToken": "mock-google-oauth-access-token",
+  "refreshToken": "mock-google-oauth-refresh-token",
+  "expiresIn": 3600,
+  "profile": {
+    "id": "user-1",
+    "fullName": "Budi Santoso",
+    "email": "budi.santoso@gmail.com",
+    "phone": "081234567890",
+    "avatarUrl": "https://lh3.googleusercontent.com/a/mock-avatar",
+    "role": "user"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "booking": {
+    "id": "booking-demo-paid",
+    "bookingCode": "SKY240601",
+    "status": "paid",
+    "rescheduleCount": 1,
+    "creditBalance": 0,
+    "flightId": "flt-2"
+  },
+  "reschedule": {
+    "id": "reschedule-1",
+    "status": "completed"
+  }
+}

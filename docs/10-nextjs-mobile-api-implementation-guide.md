@@ -28,9 +28,7 @@ src/
 │   └── api/
 │       └── mobile/
 │           ├── auth/
-│           │   ├── login/route.ts
-│           │   ├── logout/route.ts
-│           │   └── register/route.ts
+│           │   └── logout/route.ts     # optional
 │           ├── me/route.ts
 │           ├── home/
 │           │   └── bootstrap/route.ts
@@ -133,7 +131,8 @@ Catatan:
 
 - Jika SkyTicket sudah punya helper Supabase server/client, gunakan pola existing.
 - Pastikan endpoint mobile tidak memakai cookie SSR sebagai satu-satunya sumber session.
-- Jika memilih `supabase_flutter` langsung, endpoint login/register bisa tidak dibuat; `requireMobileUser()` tetap dipakai untuk server-only endpoints.
+- Auth production v1 memakai Google OAuth via Supabase seperti SkyTicket; endpoint email/password login/register tidak dibuat untuk mobile v1.
+- `requireMobileUser()` tetap dipakai oleh endpoint backend untuk memvalidasi bearer token Supabase dari Flutter.
 
 ### `src/lib/mobile-api/validators.ts`
 
@@ -201,80 +200,36 @@ export function serializeAirline(airline: any) {
 
 ## Fase 1 - Auth dan bootstrap
 
-### `POST /api/mobile/auth/login`
+### Google OAuth mobile login/register
 
-Target file:
+SkyTicket memakai Google OAuth untuk user auth. Untuk mobile v1, login/register email-password **tidak dibuat**. Flutter menjalankan OAuth melalui Supabase dan mengirim bearer token Supabase ke backend.
+
+Tanggung jawab Flutter:
+
+- Membuka Google OAuth flow.
+- Menerima Supabase session.
+- Menyimpan access/refresh token di secure storage.
+- Memanggil endpoint backend dengan `Authorization: Bearer <accessToken>`.
+
+Tanggung jawab backend:
+
+- Memvalidasi bearer token di setiap endpoint user.
+- Mengambil profile berdasarkan user token.
+- Menolak role selain `user`.
+
+Fixture session contoh:
 
 ```text
-src/app/api/mobile/auth/login/route.ts
-```
-
-Tanggung jawab:
-
-- Terima email/password.
-- Login via Supabase Auth.
-- Ambil profile.
-- Reject role selain `user`.
-- Return access token, refresh token, profile.
-
-Pseudo route:
-
-```ts
-import { createClient } from '@supabase/supabase-js'
-import { fail, ok } from '@/lib/mobile-api/responses'
-import { serializeProfile } from '@/lib/mobile-api/serializers'
-
-export async function POST(request: Request) {
-  try {
-    const { email, password } = await request.json()
-
-    if (!email || !password) {
-      return fail('Email dan password wajib diisi', 400)
-    }
-
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { auth: { persistSession: false } },
-    )
-
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-
-    if (error || !data.session || !data.user) {
-      return fail('Email atau password salah', 401)
-    }
-
-    const { data: profile, error: profileError } = await supabase
-      .from('profiles')
-      .select('id, full_name, email, phone, avatar_url, role')
-      .eq('id', data.user.id)
-      .single()
-
-    if (profileError || !profile) {
-      return fail('Profile tidak ditemukan', 404)
-    }
-
-    if (profile.role !== 'user') {
-      return fail('Login mobile hanya untuk user', 403)
-    }
-
-    return ok({
-      accessToken: data.session.access_token,
-      refreshToken: data.session.refresh_token,
-      profile: serializeProfile(profile),
-    })
-  } catch (error) {
-    return fail('Gagal login', 500)
-  }
-}
+docs/api-fixtures/google-oauth-session.response.json
 ```
 
 Checklist:
 
-- [ ] Validasi body kosong.
-- [ ] Return 401 untuk credential salah.
-- [ ] Return 403 untuk admin/non-user.
-- [ ] Tidak return password/hash/internal metadata.
+- [ ] Tidak membuat endpoint email/password `POST /api/mobile/auth/login` untuk v1.
+- [ ] Tidak membuat endpoint email/password `POST /api/mobile/auth/register` untuk v1.
+- [ ] Pastikan Google OAuth provider aktif di Supabase.
+- [ ] Pastikan redirect/deep link Flutter dikonfigurasi.
+- [ ] Backend tetap memakai `requireMobileUser()` untuk owner enforcement.
 
 ### `GET /api/mobile/me`
 
@@ -618,19 +573,15 @@ Checklist compatibility:
 
 Gunakan `curl`, Postman, atau Thunder Client.
 
-### Login
+### Google OAuth session
 
-```bash
-curl -X POST http://localhost:3000/api/mobile/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"user@skytravel.test","password":"password"}'
-```
+Login Google OAuth dilakukan dari Flutter/Supabase client, bukan lewat endpoint email-password Next.js. Untuk manual API test backend, ambil `<accessToken>` dari Supabase session hasil Google OAuth, lalu gunakan token itu pada endpoint backend.
 
 Expected:
 
-- [ ] 200 OK.
-- [ ] Response berisi `accessToken`.
-- [ ] Response profile role `user`.
+- [ ] Flutter/Supabase client berhasil mendapatkan `accessToken` dari Google OAuth.
+- [ ] Token dapat dipakai untuk `GET /api/mobile/me`.
+- [ ] Profile role yang diterima backend adalah `user`.
 
 ### Me
 
@@ -702,7 +653,7 @@ Jika belum punya test setup, minimal tambahkan manual API checklist dulu dan val
 ## Urutan implementasi yang disarankan
 
 1. Tambah helper `responses.ts`, `auth.ts`, `serializers.ts`, `validators.ts`.
-2. Implement `POST /api/mobile/auth/login`.
+2. Konfigurasi Google OAuth di Supabase/Flutter dan pastikan access token tersedia.
 3. Implement `GET /api/mobile/me`.
 4. Implement `GET /api/mobile/home/bootstrap`.
 5. Implement `GET /api/mobile/flights/search`.
