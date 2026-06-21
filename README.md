@@ -49,7 +49,7 @@ lib/
 └── features/ # user features
 ```
 
-Data saat ini berjalan dengan mock/local repository via Riverpod. Endpoint SkyTicket yang sudah ada tetap didokumentasikan di `docs/05-api-contract.md`; endpoint mobile yang belum tersedia dilacak di `docs/09-mobile-api-endpoint-plan.md` untuk integrasi Dio lanjutan.
+Data saat ini berjalan dengan mock/local repository via Riverpod. Endpoint SkyTicket yang sudah ada tetap didokumentasikan di `docs/05-api-contract.md`; endpoint mobile yang belum tersedia dilacak di `docs/09-mobile-api-endpoint-plan.md`, dan panduan implementasi Next.js tersedia di `docs/10-nextjs-mobile-api-implementation-guide.md` untuk integrasi Dio lanjutan.
 
 ## Commands
 
@@ -85,6 +85,7 @@ flutter run -d chrome --dart-define=BACKEND_MODE=remote --dart-define=API_BASE_U
 - [`docs/07-testing-plan.md`](docs/07-testing-plan.md) — rencana testing
 - [`docs/08-run-guide.md`](docs/08-run-guide.md) — panduan run
 - [`docs/09-mobile-api-endpoint-plan.md`](docs/09-mobile-api-endpoint-plan.md) — rencana endpoint mobile Next.js yang belum tersedia
+- [`docs/10-nextjs-mobile-api-implementation-guide.md`](docs/10-nextjs-mobile-api-implementation-guide.md) — panduan teknis implementasi endpoint mobile di Next.js
 
 ## Catatan
 
