@@ -74,7 +74,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ref
                               .read(appStateProvider.notifier)
                               .loginUser(email: _email.text.trim());
-                          context.go('/');
+                          final from = _safeRedirectPath(
+                              GoRouterState.of(context)
+                                  .uri
+                                  .queryParameters['from']);
+                          context.go(from ?? '/');
                         },
                         child: const Text('Masuk'),
                       ),
@@ -93,4 +97,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ),
     );
   }
+}
+
+String? _safeRedirectPath(String? value) {
+  if (value == null || value.isEmpty) return null;
+  if (!value.startsWith('/') || value.startsWith('//')) return null;
+  if (value.startsWith('/login')) return null;
+  return value;
 }

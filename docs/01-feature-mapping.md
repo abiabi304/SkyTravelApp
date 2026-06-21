@@ -6,10 +6,10 @@ Scope Flutter app: **user-only mobile app**. Fitur admin tetap berada di website
 |---|---|---|---|---|
 | Home hero dan search | `src/app/page.tsx`, `src/components/home/hero-section.tsx`, `search-form.tsx` | `HomeScreen` | Implemented | Hero mobile, search from/to/date/passenger/class, popular routes mock. |
 | Popular routes | `src/components/home/popular-routes.tsx` | `HomeScreen` | Implemented | Menggunakan data mock flight SkyTicket. |
-| Flight results | `src/app/flights/page.tsx`, `src/components/flights/flight-results.tsx` | `FlightsScreen` | Partial | Menampilkan hasil berdasarkan query mock; filter/sort lanjutan masih visual/basic. |
+| Flight results | `src/app/flights/page.tsx`, `src/components/flights/flight-results.tsx` | `FlightsScreen` | Partial | Menampilkan hasil berdasarkan query mock; filter/sort sudah interaktif, pagination/grouping bulanan belum penuh. |
 | Flight card | `src/components/flights/flight-card.tsx` | `FlightCard` | Implemented | Airline, route, time, duration, available seats, price, CTA. |
-| Flight filters | `src/components/flights/flight-filter.tsx` | `FlightsScreen` chips | Partial | Chip filter visual sudah ada; interaksi filter detail belum penuh. |
-| Flight sort | `src/components/flights/flight-sort.tsx` | `FlightsScreen` | Partial | Default sort departure; UI sort lanjutan belum penuh. |
+| Flight filters | `src/components/flights/flight-filter.tsx` | `FlightsScreen` filter panel | Implemented | Filter maskapai, waktu berangkat, dan harga maksimal sudah interaktif. |
+| Flight sort | `src/components/flights/flight-sort.tsx` | `FlightsScreen` sort dropdown | Implemented | Sort harga termurah/termahal, berangkat paling awal, dan durasi tercepat. |
 | User login | `src/app/(auth)/login/page.tsx` | `LoginScreen` | Implemented | Mock user auth; real Supabase/mobile auth deferred. |
 | Auth middleware/guards | `src/lib/supabase/middleware.ts` | Screen-level guard | Partial | Protected user route menampilkan login required; GoRouter redirect penuh belum kompleks. |
 | Booking page | `src/app/booking/[flightId]/page.tsx` | `BookingScreen` | Implemented | Passenger/contact form, seat map, summary, confirmation dialog. |
