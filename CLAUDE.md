@@ -17,6 +17,7 @@ Before making changes, read the project documentation in this order:
 9. `docs/08-run-guide.md`
 10. `docs/09-mobile-api-endpoint-plan.md`
 11. `docs/10-nextjs-mobile-api-implementation-guide.md`
+12. `docs/11-backend-mobile-api-task-checklist.md`
 
 Treat those docs as the source of truth. If code and docs disagree, verify against the latest user instruction and update the docs.
 
@@ -95,7 +96,7 @@ lib/
 └── features/
 ```
 
-The app currently uses mock/local state through Riverpod because the source website does not expose complete mobile REST endpoints. Existing SkyTicket endpoints are documented in `docs/05-api-contract.md`; missing mobile endpoint implementation is tracked in `docs/09-mobile-api-endpoint-plan.md`, with future Next.js implementation guidance in `docs/10-nextjs-mobile-api-implementation-guide.md`.
+The app currently uses mock/local state through Riverpod because the source website does not expose complete mobile REST endpoints. Existing SkyTicket endpoints are documented in `docs/05-api-contract.md`; missing mobile endpoint implementation is tracked in `docs/09-mobile-api-endpoint-plan.md`, with future Next.js implementation guidance in `docs/10-nextjs-mobile-api-implementation-guide.md` and granular task tracking in `docs/11-backend-mobile-api-task-checklist.md`.
 
 ## Important notes
 

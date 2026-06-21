@@ -1,6 +1,6 @@
 # 10 - Next.js Mobile API Implementation Guide
 
-Dokumen ini adalah panduan teknis untuk mengimplementasikan endpoint mobile di project Next.js SkyTicket (`D:\SkyTicket`) saat backend sudah boleh diubah. Dokumen ini **tidak mengubah backend**; isinya menjadi playbook agar implementasi nanti konsisten dengan kontrak di `docs/09-mobile-api-endpoint-plan.md`.
+Dokumen ini adalah panduan teknis untuk mengimplementasikan endpoint mobile di project Next.js SkyTicket (`D:\SkyTicket`) saat backend sudah boleh diubah. Dokumen ini **tidak mengubah backend**; isinya menjadi playbook agar implementasi nanti konsisten dengan kontrak di `docs/09-mobile-api-endpoint-plan.md` dan checklist granular di `docs/11-backend-mobile-api-task-checklist.md`.
 
 ## Tujuan
 
