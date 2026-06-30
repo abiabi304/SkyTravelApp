@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/models.dart';
+import '../../core/platform/print_helper.dart';
 import '../../core/providers.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
@@ -34,7 +36,7 @@ class HomeScreen extends ConsumerWidget {
               children: [
                 const _SectionHeader(
                   title: 'Cari Penerbangan',
-                  subtitle: 'Temukan tiket terbaik seperti di SkyTicket',
+                  subtitle: 'Temukan tiket terbaik',
                   icon: Icons.search,
                 ),
                 const SizedBox(height: 16),
@@ -142,7 +144,7 @@ class HomeScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: () => _submitSearch(context, search),
+                  onPressed: () => _submitSearch(context, ref, search),
                   icon: const Icon(Icons.flight_takeoff),
                   label: const Text('Cari Penerbangan'),
                 ),
@@ -152,17 +154,29 @@ class HomeScreen extends ConsumerWidget {
           const SizedBox(height: 20),
           const _SectionHeader(
               title: 'Rute Populer',
-              subtitle: 'Rekomendasi dari data mock SkyTicket',
+              subtitle: 'Pilihan rute untuk perjalanan berikutnya',
               icon: Icons.local_fire_department_outlined),
           const SizedBox(height: 10),
-          for (final flight in state.flights.take(3))
-            FlightCard(flight: flight, compact: true),
+          if (state.isLoadingHome)
+            const SectionCard(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (state.homeFlights.isEmpty && state.remoteError != null)
+            SectionCard(child: Text(state.remoteError!))
+          else if (state.homeFlights.isEmpty)
+            const SectionCard(
+              child: Text('Belum ada rekomendasi penerbangan.'),
+            )
+          else
+            for (final flight in state.homeFlights.take(3))
+              FlightCard(flight: flight, compact: true),
         ],
       ),
     );
   }
 
-  void _submitSearch(BuildContext context, SearchQuery search) {
+  Future<void> _submitSearch(
+      BuildContext context, WidgetRef ref, SearchQuery search) async {
     if (search.from == null || search.to == null) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Pilih bandara asal dan tujuan')));
@@ -172,6 +186,10 @@ class HomeScreen extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('Bandara asal dan tujuan tidak boleh sama')));
       return;
+    }
+    if (isRemoteBackend) {
+      await ref.read(appStateProvider.notifier).loadRemoteFlights();
+      if (!context.mounted) return;
     }
     context.go('/flights');
   }
@@ -191,16 +209,35 @@ class _FlightsScreenState extends ConsumerState<FlightsScreen> {
   int? _maxPrice;
 
   @override
+  void initState() {
+    super.initState();
+    if (isRemoteBackend) {
+      Future.microtask(() {
+        if (!mounted) return;
+        final state = ref.read(appStateProvider);
+        if (state.flights.isEmpty &&
+            state.search.from != null &&
+            state.search.to != null) {
+          _refreshRemoteFlights();
+        }
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = ref.watch(appStateProvider);
     final controller = ref.read(appStateProvider.notifier);
-    final baseFlights = controller.searchFlights(sort: _sort);
-    final flights = controller.searchFlights(
-      sort: _sort,
-      airlineIds: _airlineIds,
-      timeFilters: _timeFilters,
-      maxPrice: _maxPrice,
-    );
+    final baseFlights =
+        isRemoteBackend ? state.flights : controller.searchFlights(sort: _sort);
+    final flights = isRemoteBackend
+        ? state.flights
+        : controller.searchFlights(
+            sort: _sort,
+            airlineIds: _airlineIds,
+            timeFilters: _timeFilters,
+            maxPrice: _maxPrice,
+          );
     final from = _airportById(state.airports, state.search.from);
     final to = _airportById(state.airports, state.search.to);
     final availableAirlines = _availableAirlines(baseFlights);
@@ -212,6 +249,12 @@ class _FlightsScreenState extends ConsumerState<FlightsScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
+          const PageHeader(
+            title: 'Penerbangan',
+            subtitle: 'Bandingkan jadwal, maskapai, dan harga terbaik.',
+            icon: Icons.travel_explore_outlined,
+          ),
+          const SizedBox(height: 14),
           SectionCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,8 +276,14 @@ class _FlightsScreenState extends ConsumerState<FlightsScreen> {
                   sort: _sort,
                   onToggleAirline: _toggleAirline,
                   onToggleTime: _toggleTime,
-                  onPriceChanged: (value) => setState(() => _maxPrice = value),
-                  onSortChanged: (value) => setState(() => _sort = value),
+                  onPriceChanged: (value) {
+                    setState(() => _maxPrice = value);
+                    _refreshRemoteFlights();
+                  },
+                  onSortChanged: (value) {
+                    setState(() => _sort = value);
+                    _refreshRemoteFlights();
+                  },
                   onClear: _clearFilters,
                 ),
               ],
@@ -259,7 +308,13 @@ class _FlightsScreenState extends ConsumerState<FlightsScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          if (flights.isEmpty)
+          if (state.isSearchingFlights)
+            const SectionCard(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (isRemoteBackend && state.remoteError != null)
+            SectionCard(child: Text(state.remoteError!))
+          else if (flights.isEmpty)
             const SectionCard(
                 child: Text(
                     'Tidak ada penerbangan untuk filter ini. Coba ubah maskapai, waktu, harga, tanggal, rute, atau kelas.'))
@@ -284,6 +339,7 @@ class _FlightsScreenState extends ConsumerState<FlightsScreen> {
         _airlineIds.add(airlineId);
       }
     });
+    _refreshRemoteFlights();
   }
 
   void _toggleTime(TimeFilter filter) {
@@ -292,6 +348,7 @@ class _FlightsScreenState extends ConsumerState<FlightsScreen> {
         _timeFilters.add(filter);
       }
     });
+    _refreshRemoteFlights();
   }
 
   void _clearFilters() {
@@ -300,6 +357,17 @@ class _FlightsScreenState extends ConsumerState<FlightsScreen> {
       _timeFilters.clear();
       _maxPrice = null;
     });
+    _refreshRemoteFlights();
+  }
+
+  void _refreshRemoteFlights() {
+    if (!isRemoteBackend) return;
+    ref.read(appStateProvider.notifier).loadRemoteFlights(
+          sort: _sort,
+          airlineIds: _airlineIds,
+          timeFilters: _timeFilters,
+          maxPrice: _maxPrice,
+        );
   }
 }
 
@@ -556,6 +624,10 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   final _phone = TextEditingController();
   IdType _idType = IdType.ktp;
   String? _selectedSeatLabel;
+  bool _requestedRemoteSeats = false;
+  bool _loadingSeats = false;
+  bool _submitting = false;
+  String? _seatLoadError;
 
   @override
   void didChangeDependencies() {
@@ -566,6 +638,34 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       _email.text = profile.email;
       _phone.text = profile.phone ?? '081234567890';
     }
+    _loadRemoteSeatsOnce();
+  }
+
+  void _loadRemoteSeatsOnce() {
+    if (!isRemoteBackend || _requestedRemoteSeats) return;
+    _requestedRemoteSeats = true;
+    setState(() {
+      _loadingSeats = true;
+      _seatLoadError = null;
+    });
+    ref
+        .read(appStateProvider.notifier)
+        .loadRemoteSeats(widget.flightId)
+        .then((_) {
+      if (!mounted) return;
+      setState(() => _loadingSeats = false);
+    }).catchError((_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingSeats = false;
+        _seatLoadError = 'Gagal memuat kursi.';
+      });
+    });
+  }
+
+  void _retryLoadSeats() {
+    _requestedRemoteSeats = false;
+    _loadRemoteSeatsOnce();
   }
 
   @override
@@ -588,6 +688,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     }
 
     final seats = controller.seatsForFlight(flight.id);
+    final seatLayout = controller.seatLayoutForFlight(flight.id);
     final selectedSeat = _seatByLabel(seats, _selectedSeatLabel);
     final seatModifier = selectedSeat?.priceModifier ?? 0;
     final totalPrice = (flight.price + seatModifier).toInt();
@@ -653,13 +754,22 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   const Divider(height: 28),
                   const _StepBadge(number: '3', title: 'Pilih Kursi'),
                   const SizedBox(height: 12),
-                  _SeatMap(
-                    flight: flight,
-                    seats: seats,
-                    selectedSeatLabel: _selectedSeatLabel,
-                    onSeatSelected: (seat) =>
-                        setState(() => _selectedSeatLabel = seat?.seatLabel),
-                  ),
+                  if (_loadingSeats)
+                    const Center(child: CircularProgressIndicator())
+                  else if (_seatLoadError != null)
+                    _InlineRetry(
+                      message: _seatLoadError!,
+                      onRetry: _retryLoadSeats,
+                    )
+                  else
+                    _SeatMap(
+                      flight: flight,
+                      layout: seatLayout,
+                      seats: seats,
+                      selectedSeatLabel: _selectedSeatLabel,
+                      onSeatSelected: (seat) =>
+                          setState(() => _selectedSeatLabel = seat?.seatLabel),
+                    ),
                   const Divider(height: 28),
                   const _StepBadge(number: '4', title: 'Ringkasan'),
                   const SizedBox(height: 12),
@@ -685,11 +795,19 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                       value: AppFormatters.rupiah(totalPrice)),
                   const SizedBox(height: 14),
                   FilledButton.icon(
-                      onPressed: () => _confirmBooking(context, controller,
-                          flight, selectedSeat, totalPrice),
-                      icon: const Icon(Icons.lock_outline),
-                      label: Text(
-                          'Konfirmasi & Bayar ${AppFormatters.rupiah(totalPrice)}')),
+                      onPressed: _submitting
+                          ? null
+                          : () => _confirmBooking(context, controller, flight,
+                              selectedSeat, totalPrice),
+                      icon: _submitting
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.lock_outline),
+                      label: Text(_submitting
+                          ? 'Memproses...'
+                          : 'Konfirmasi & Bayar ${AppFormatters.rupiah(totalPrice)}')),
                 ],
               ),
             ),
@@ -738,29 +856,68 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    final booking = controller.createBooking(
-      flight: flight,
-      passengers: [
-        PassengerInput(
-            fullName: _fullName.text.trim(),
-            idType: _idType,
-            idNumber: _idNumber.text.trim(),
-            seatNumber: selectedSeat?.seatLabel)
-      ],
-      contactEmail: _email.text.trim(),
-      contactPhone: _phone.text.trim(),
+    setState(() => _submitting = true);
+    try {
+      final booking = await controller.submitBooking(
+        flight: flight,
+        passengers: [
+          PassengerInput(
+              fullName: _fullName.text.trim(),
+              idType: _idType,
+              idNumber: _idNumber.text.trim(),
+              seatNumber: selectedSeat?.seatLabel)
+        ],
+        contactEmail: _email.text.trim(),
+        contactPhone: _phone.text.trim(),
+      );
+      if (!context.mounted) return;
+      context.go('/payment/${booking.id}');
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal membuat booking.')),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+}
+
+class _InlineRetry extends StatelessWidget {
+  const _InlineRetry({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color:
+            Theme.of(context).colorScheme.errorContainer.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          Expanded(child: Text(message)),
+          TextButton(onPressed: onRetry, child: const Text('Coba lagi')),
+        ],
+      ),
     );
-    context.go('/payment/${booking.id}');
   }
 }
 
 class _SeatMap extends StatelessWidget {
   const _SeatMap(
       {required this.flight,
+      required this.layout,
       required this.seats,
       required this.selectedSeatLabel,
       required this.onSeatSelected});
   final Flight flight;
+  final AircraftType? layout;
   final List<FlightSeat> seats;
   final String? selectedSeatLabel;
   final ValueChanged<FlightSeat?> onSeatSelected;
@@ -788,8 +945,9 @@ class _SeatMap extends StatelessWidget {
 
     final rows = <int>{for (final seat in classSeats) seat.rowNumber}.toList()
       ..sort();
-    final columns =
-        flight.aircraftType?.columns ?? ['A', 'B', 'C', null, 'D', 'E', 'F'];
+    final columns = layout?.columns ??
+        flight.aircraftType?.columns ??
+        ['A', 'B', 'C', null, 'D', 'E', 'F'];
 
     return Column(
       children: [
@@ -961,21 +1119,38 @@ class PaymentScreen extends ConsumerStatefulWidget {
   ConsumerState<PaymentScreen> createState() => _PaymentScreenState();
 }
 
-class _PaymentScreenState extends ConsumerState<PaymentScreen> {
+class _PaymentScreenState extends ConsumerState<PaymentScreen>
+    with WidgetsBindingObserver {
   Timer? _timer;
   Duration _remaining = Duration.zero;
+  bool _initializingPayment = false;
+  bool _refreshingStatus = false;
+  bool _pollingStatus = false;
+  bool _expiringBooking = false;
+  String? _paymentInitError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tick();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    if (isRemoteBackend) Future.microtask(_prepareRemotePayment);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && isRemoteBackend) {
+      unawaited(_refreshRemoteStatus());
+      unawaited(_startRemoteStatusPolling());
+    }
   }
 
   void _tick() {
@@ -990,11 +1165,112 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     final now = DateTime.now();
     final remaining = booking.expiresAt!.difference(now);
     if (remaining.isNegative || remaining == Duration.zero) {
-      controller.expireOverdueBookings(now: now);
+      if (isRemoteBackend) {
+        unawaited(_expireRemoteBooking());
+      } else {
+        controller.expireOverdueBookings(now: now);
+      }
       if (mounted) setState(() => _remaining = Duration.zero);
       return;
     }
     if (mounted) setState(() => _remaining = remaining);
+  }
+
+  Future<void> _prepareRemotePayment() async {
+    if (!mounted) return;
+    setState(() {
+      _initializingPayment = true;
+      _paymentInitError = null;
+    });
+    try {
+      await ref
+          .read(appStateProvider.notifier)
+          .refreshRemoteBookingDetail(widget.bookingId);
+      final booking =
+          ref.read(appStateProvider.notifier).bookingById(widget.bookingId);
+      if (booking?.status == BookingStatus.pending) {
+        await ref
+            .read(appStateProvider.notifier)
+            .initiatePayment(widget.bookingId);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _paymentInitError = 'Gagal menyiapkan pembayaran.');
+    } finally {
+      if (mounted) setState(() => _initializingPayment = false);
+    }
+  }
+
+  Future<void> _refreshRemoteStatus() async {
+    if (!isRemoteBackend || _refreshingStatus) return;
+    setState(() => _refreshingStatus = true);
+    await ref
+        .read(appStateProvider.notifier)
+        .refreshRemoteBookingDetail(widget.bookingId);
+    if (mounted) setState(() => _refreshingStatus = false);
+  }
+
+  Future<void> _expireRemoteBooking() async {
+    if (!isRemoteBackend || _expiringBooking) return;
+    final booking =
+        ref.read(appStateProvider.notifier).bookingById(widget.bookingId);
+    if (booking == null || booking.status != BookingStatus.pending) return;
+
+    setState(() => _expiringBooking = true);
+    try {
+      await ref.read(appStateProvider.notifier).expireBooking(widget.bookingId);
+    } catch (_) {
+      await ref
+          .read(appStateProvider.notifier)
+          .refreshRemoteBookingDetail(widget.bookingId);
+    } finally {
+      if (mounted) setState(() => _expiringBooking = false);
+    }
+  }
+
+  Future<void> _openPaymentUrl(BuildContext context, String? paymentUrl) async {
+    if (paymentUrl == null || paymentUrl.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Link pembayaran belum tersedia.')),
+      );
+      return;
+    }
+
+    final uri = Uri.tryParse(paymentUrl);
+    if (uri == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Link pembayaran tidak valid.')),
+      );
+      return;
+    }
+
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!context.mounted) return;
+    if (!opened) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal membuka halaman pembayaran.')),
+      );
+      return;
+    }
+    await _refreshRemoteStatus();
+    _startRemoteStatusPolling();
+  }
+
+  Future<void> _startRemoteStatusPolling() async {
+    if (!isRemoteBackend || _pollingStatus) return;
+    _pollingStatus = true;
+    try {
+      for (var attempt = 0; attempt < 8; attempt++) {
+        await Future<void>.delayed(const Duration(seconds: 4));
+        if (!mounted) return;
+        final booking =
+            ref.read(appStateProvider.notifier).bookingById(widget.bookingId);
+        if (booking == null || booking.status != BookingStatus.pending) return;
+        await _refreshRemoteStatus();
+      }
+    } finally {
+      _pollingStatus = false;
+    }
   }
 
   @override
@@ -1010,6 +1286,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
     }
     final isExpired = booking.status == BookingStatus.expired;
     final isPending = booking.status == BookingStatus.pending;
+    final paymentUrl = booking.payment?.snapRedirectUrl;
 
     return AppScaffold(
       title: 'Pembayaran',
@@ -1030,7 +1307,7 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
               children: [
                 const _SectionHeader(
                     title: 'Detail Pembayaran',
-                    subtitle: 'Simulasi Midtrans Snap untuk mode mock',
+                    subtitle: '',
                     icon: Icons.credit_card),
                 const SizedBox(height: 12),
                 _InfoRow(
@@ -1056,18 +1333,51 @@ class _PaymentScreenState extends ConsumerState<PaymentScreen> {
                     label: 'Status',
                     value: booking.status.label),
                 const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: isPending && !isExpired
-                      ? () {
-                          controller.markBookingPaid(booking.id);
-                          context.go('/my-bookings/${booking.id}');
-                        }
-                      : null,
-                  icon: const Icon(Icons.verified_outlined),
-                  label: Text(isExpired
-                      ? 'Booking Kedaluwarsa'
-                      : 'Simulasikan Pembayaran Berhasil'),
-                ),
+                if (_initializingPayment)
+                  const Center(child: CircularProgressIndicator())
+                else if (_paymentInitError != null)
+                  _InlineRetry(
+                    message: _paymentInitError!,
+                    onRetry: _prepareRemotePayment,
+                  )
+                else if (booking.status == BookingStatus.paid)
+                  FilledButton.icon(
+                    onPressed: () => context.go('/my-bookings/${booking.id}'),
+                    icon: const Icon(Icons.airplane_ticket_outlined),
+                    label: const Text('Lihat E-Ticket'),
+                  )
+                else
+                  FilledButton.icon(
+                    onPressed: isPending && !isExpired
+                        ? () {
+                            if (isRemoteBackend) {
+                              _openPaymentUrl(context, paymentUrl);
+                            } else {
+                              controller.markBookingPaid(booking.id);
+                              context.go('/my-bookings/${booking.id}');
+                            }
+                          }
+                        : null,
+                    icon: const Icon(Icons.verified_outlined),
+                    label: Text(isExpired
+                        ? 'Booking Kedaluwarsa'
+                        : isRemoteBackend
+                            ? 'Buka Pembayaran'
+                            : 'Bayar Sekarang'),
+                  ),
+                if (isRemoteBackend && isPending) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    onPressed: _refreshingStatus ? null : _refreshRemoteStatus,
+                    icon: _refreshingStatus
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    label: const Text('Muat ulang status'),
+                  ),
+                ],
                 if (isExpired) ...[
                   const SizedBox(height: 8),
                   TextButton.icon(
@@ -1104,7 +1414,7 @@ class _CountdownCard extends StatelessWidget {
             ? _formatRemaining(remaining)
             : 'Pembayaran selesai';
     final subtitle = isExpired
-        ? 'Booking otomatis menjadi expired sesuai aturan SkyTicket.'
+        ? 'Booking sudah kedaluwarsa.'
         : isPending
             ? 'Selesaikan pembayaran sebelum timer berakhir.'
             : 'Terima kasih, e-ticket sudah tersedia.';
@@ -1149,11 +1459,32 @@ class _CountdownCard extends StatelessWidget {
   }
 }
 
-class MyBookingsScreen extends ConsumerWidget {
+class MyBookingsScreen extends ConsumerStatefulWidget {
   const MyBookingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyBookingsScreen> createState() => _MyBookingsScreenState();
+}
+
+class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
+  bool _requestedRemoteBookings = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRemoteBookingsOnce);
+  }
+
+  void _loadRemoteBookingsOnce() {
+    if (!isRemoteBackend || _requestedRemoteBookings || !mounted) return;
+    final state = ref.read(appStateProvider);
+    if (!state.isLoggedIn) return;
+    _requestedRemoteBookings = true;
+    ref.read(appStateProvider.notifier).loadRemoteBookings();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(appStateProvider);
     if (!state.isLoggedIn) return const _LoginRequired();
     return AppScaffold(
@@ -1161,12 +1492,19 @@ class MyBookingsScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          const _SectionHeader(
-              title: 'Riwayat Pesanan',
-              subtitle: 'Kelola tiket dan e-ticket Anda',
-              icon: Icons.confirmation_number_outlined),
-          const SizedBox(height: 12),
-          if (state.bookings.isEmpty)
+          const PageHeader(
+            title: 'Pesanan Saya',
+            subtitle: 'Kelola tiket, status pembayaran, dan e-ticket Anda.',
+            icon: Icons.confirmation_number_outlined,
+          ),
+          const SizedBox(height: 14),
+          if (state.isLoadingBookings)
+            const SectionCard(
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (state.bookingError != null)
+            SectionCard(child: Text(state.bookingError!))
+          else if (state.bookings.isEmpty)
             const SectionCard(child: Text('Belum ada pesanan.')),
           for (final booking in state.bookings)
             _BookingListCard(booking: booking),
@@ -1176,14 +1514,85 @@ class MyBookingsScreen extends ConsumerWidget {
   }
 }
 
-class BookingDetailScreen extends ConsumerWidget {
+class BookingDetailScreen extends ConsumerStatefulWidget {
   const BookingDetailScreen({super.key, required this.bookingId});
   final String bookingId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BookingDetailScreen> createState() =>
+      _BookingDetailScreenState();
+}
+
+class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
+  bool _requestedRemoteDetail = false;
+  bool _cancelling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadRemoteDetailOnce);
+  }
+
+  void _loadRemoteDetailOnce() {
+    if (!isRemoteBackend || _requestedRemoteDetail || !mounted) return;
+    final state = ref.read(appStateProvider);
+    if (!state.isLoggedIn) return;
+    _requestedRemoteDetail = true;
+    ref
+        .read(appStateProvider.notifier)
+        .loadRemoteBookingDetail(widget.bookingId);
+  }
+
+  Future<void> _printTicket(BuildContext context) async {
+    final supported = await printCurrentPage();
+    if (!context.mounted || supported) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Cetak e-ticket tersedia saat aplikasi dibuka di Chrome.'),
+      ),
+    );
+  }
+
+  Future<void> _cancelBooking(BuildContext context, Booking booking) async {
+    setState(() => _cancelling = true);
+    try {
+      await ref.read(appStateProvider.notifier).cancelBooking(booking.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pesanan dibatalkan.')),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal membatalkan pesanan.')),
+      );
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final controller = ref.read(appStateProvider.notifier);
-    final booking = controller.bookingById(bookingId);
+    final state = ref.watch(appStateProvider);
+    final booking = controller.bookingById(widget.bookingId);
+    if (booking == null && state.isLoadingBookingDetail) {
+      return const AppScaffold(
+        title: 'E-Ticket',
+        showBack: true,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (booking == null && state.bookingError != null) {
+      return AppScaffold(
+        title: 'E-Ticket',
+        showBack: true,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: SectionCard(child: Text(state.bookingError!)),
+        ),
+      );
+    }
     if (booking == null) {
       return const _NotFound(message: 'Booking tidak ditemukan');
     }
@@ -1193,6 +1602,11 @@ class BookingDetailScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
+          if (state.isLoadingBookingDetail)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: LinearProgressIndicator(),
+            ),
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -1252,15 +1666,24 @@ class BookingDetailScreen extends ConsumerWidget {
                   FilledButton(
                       onPressed: () => context.go('/payment/${booking.id}'),
                       child: const Text('Lanjut Bayar')),
-                if (booking.status == BookingStatus.paid)
+                if (booking.status == BookingStatus.paid) ...[
+                  OutlinedButton.icon(
+                      onPressed: () => _printTicket(context),
+                      icon: const Icon(Icons.print_outlined),
+                      label: const Text('Cetak E-Ticket')),
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                       onPressed: () => context.go('/reschedule/${booking.id}'),
                       icon: const Icon(Icons.swap_horiz),
                       label: const Text('Reschedule')),
+                ],
                 if (booking.status == BookingStatus.pending)
                   TextButton(
-                      onPressed: () => controller.cancelBooking(booking.id),
-                      child: const Text('Batalkan Pesanan')),
+                      onPressed: _cancelling
+                          ? null
+                          : () => _cancelBooking(context, booking),
+                      child: Text(
+                          _cancelling ? 'Membatalkan...' : 'Batalkan Pesanan')),
               ],
             ),
           ),
@@ -1282,6 +1705,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _fullName = TextEditingController();
   final _phone = TextEditingController();
   bool _initialized = false;
+  bool _saving = false;
 
   @override
   void didChangeDependencies() {
@@ -1314,6 +1738,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
+            const PageHeader(
+              title: 'Profil',
+              subtitle: 'Kelola data akun Anda.',
+              icon: Icons.person_outline,
+            ),
+            const SizedBox(height: 14),
             SectionCard(
               child: Column(
                 children: [
@@ -1345,21 +1775,23 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         hintText: '081234567890'),
                     validator: AppValidators.indonesianPhone,
                   ),
-                  const SizedBox(height: 12),
-                  _InfoRow(
-                      icon: Icons.shield_outlined,
-                      label: 'Role app',
-                      value: 'User'),
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    onPressed: () => _saveProfile(context, profile),
-                    icon: const Icon(Icons.save_outlined),
-                    label: const Text('Simpan Profil'),
+                    onPressed:
+                        _saving ? null : () => _saveProfile(context, profile),
+                    icon: _saving
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Menyimpan...' : 'Simpan'),
                   ),
                   const SizedBox(height: 8),
                   FilledButton.tonalIcon(
-                    onPressed: () {
-                      ref.read(appStateProvider.notifier).logout();
+                    onPressed: () async {
+                      await ref.read(appStateProvider.notifier).logout();
+                      if (!context.mounted) return;
                       context.go('/');
                     },
                     icon: const Icon(Icons.logout),
@@ -1368,27 +1800,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            const SectionCard(
-              child: Text(
-                  'Avatar upload dari website menggunakan file input dan Supabase Storage. Di app Flutter fitur upload native membutuhkan package file picker/image picker tambahan.'),
-            ),
           ],
         ),
       ),
     );
   }
 
-  void _saveProfile(BuildContext context, Profile profile) {
+  Future<void> _saveProfile(BuildContext context, Profile profile) async {
     if (!_formKey.currentState!.validate()) return;
-    ref.read(appStateProvider.notifier).updateProfile(
-          profile.copyWith(
-            fullName: _fullName.text.trim(),
-            phone: _phone.text.trim(),
-          ),
-        );
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profil berhasil diperbarui')));
+    setState(() => _saving = true);
+    try {
+      await ref.read(appStateProvider.notifier).updateProfile(
+            profile.copyWith(
+              fullName: _fullName.text.trim(),
+              phone: _phone.text.trim(),
+            ),
+          );
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profil berhasil diperbarui')));
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal menyimpan profil.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 }
 
@@ -1451,7 +1888,7 @@ class RescheduleScreen extends ConsumerWidget {
                         '${booking.rescheduleCount}/${AppConstants.maxReschedules} kali'),
                 _InfoRow(
                     icon: Icons.payments_outlined,
-                    label: 'Biaya admin',
+                    label: 'Biaya layanan',
                     value: AppFormatters.rupiah(AppConstants.rescheduleFee)),
               ],
             ),
@@ -1542,10 +1979,33 @@ class RescheduleScreen extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    controller.completeReschedule(booking, newFlight);
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reschedule berhasil diperbarui')));
-    context.go('/my-bookings/${booking.id}');
+    try {
+      if (isRemoteBackend) {
+        final payment = await controller.submitRemoteReschedule(
+          booking: booking,
+          newFlight: newFlight,
+        );
+        if (!context.mounted) return;
+        if (payment?.requiresPayment == true &&
+            payment?.redirectUrl != null &&
+            payment!.redirectUrl!.isNotEmpty) {
+          final uri = Uri.tryParse(payment.redirectUrl!);
+          if (uri != null) {
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+          }
+        }
+      } else {
+        controller.completeReschedule(booking, newFlight);
+      }
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Reschedule berhasil diperbarui')));
+      context.go('/my-bookings/${booking.id}');
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal memproses reschedule.')));
+    }
   }
 }
 
@@ -1627,40 +2087,65 @@ class _HeroBanner extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-            colors: [Color(0xFF0284C7), Color(0xFF0369A1)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight),
-        borderRadius: BorderRadius.circular(28),
+          colors: [Color(0xFF0EA5E9), Color(0xFF0369A1), Color(0xFF075985)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(32),
         boxShadow: [
           BoxShadow(
-              color: const Color(0xFF0284C7).withValues(alpha: 0.28),
-              blurRadius: 24,
-              offset: const Offset(0, 12))
+            color: const Color(0xFF0284C7).withValues(alpha: 0.24),
+            blurRadius: 28,
+            offset: const Offset(0, 16),
+          )
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            Expanded(
-                child: Text(
-                    profileName == null
-                        ? 'Halo, mau terbang ke mana?'
-                        : 'Halo, ${profileName!.split(' ').first}',
-                    style: const TextStyle(color: Colors.white70))),
-            const Icon(Icons.cloud, color: Colors.white70)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.flight_takeoff, size: 16, color: Colors.white),
+                  SizedBox(width: 6),
+                  Text('SkyTravel',
+                      style: TextStyle(
+                          color: Colors.white, fontWeight: FontWeight.w800)),
+                ],
+              ),
+            ),
+            const Spacer(),
+            const Icon(Icons.cloud_outlined, color: Colors.white70)
           ]),
-          const SizedBox(height: 12),
-          Text('Terbang lebih mudah bersama SkyTravel',
-              style: Theme.of(context)
-                  .textTheme
-                  .headlineSmall
-                  ?.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text(
-              'Cari penerbangan, pesan tiket, bayar, dan kelola e-ticket dari satu aplikasi.',
-              style: TextStyle(color: Colors.white)),
           const SizedBox(height: 18),
+          Text(
+            profileName == null
+                ? 'Mau terbang ke mana hari ini?'
+                : 'Halo, ${profileName!.split(' ').first}',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 8),
+          Text('Temukan penerbangan terbaik untuk perjalananmu',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    height: 1.08,
+                    letterSpacing: -0.5,
+                  )),
+          const SizedBox(height: 10),
+          const Text(
+            'Cari rute favorit, pesan tiket, bayar, dan kelola e-ticket dari satu tempat.',
+            style: TextStyle(color: Colors.white, height: 1.45),
+          ),
+          const SizedBox(height: 20),
           const Row(children: [
             _HeroMetric(value: '15m', label: 'Bayar'),
             SizedBox(width: 12),
@@ -1727,8 +2212,7 @@ class _PaymentHeader extends StatelessWidget {
                   fontSize: 28,
                   fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
-          const Text(
-              'Booking pending akan kedaluwarsa otomatis sesuai aturan SkyTicket.',
+          const Text('Bayar sebelum waktu habis.',
               style: TextStyle(color: Colors.white70)),
         ],
       ),
@@ -1771,8 +2255,12 @@ class _AirportDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final matchingValueCount =
+        airports.where((airport) => airport.id == value).length;
+    final selectedValue = matchingValueCount == 1 ? value : null;
+
     return DropdownButtonFormField<String>(
-      initialValue: value,
+      initialValue: selectedValue,
       decoration: const InputDecoration(
           labelText: 'Bandara', prefixIcon: Icon(Icons.flight)),
       items: [
@@ -1865,7 +2353,8 @@ class _SectionHeader extends StatelessWidget {
                 .textTheme
                 .titleLarge
                 ?.copyWith(fontWeight: FontWeight.bold)),
-        Text(subtitle, style: Theme.of(context).textTheme.bodySmall)
+        if (subtitle.isNotEmpty)
+          Text(subtitle, style: Theme.of(context).textTheme.bodySmall)
       ]))
     ]);
   }

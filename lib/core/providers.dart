@@ -1,7 +1,34 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'constants/app_constants.dart';
 import 'models.dart';
+import 'network/dio_client.dart';
+import 'network/remote_api.dart';
+import 'storage/local_storage.dart';
+
+const backendMode =
+    String.fromEnvironment('BACKEND_MODE', defaultValue: 'mock');
+const _supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const _supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+const _oauthRedirectUrl = String.fromEnvironment(
+  'SUPABASE_OAUTH_REDIRECT_URL',
+  defaultValue: 'com.skyticket.skytravelapp://login-callback',
+);
+bool get isRemoteBackend => backendMode == 'remote';
+bool get hasSupabaseConfig =>
+    _supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty;
+String get oauthRedirectUrl {
+  if (!kIsWeb) return _oauthRedirectUrl;
+  if (_oauthRedirectUrl.isNotEmpty &&
+      !_oauthRedirectUrl.startsWith('com.skyticket.')) {
+    return _oauthRedirectUrl;
+  }
+  return Uri.base.origin;
+}
 
 final appStateProvider = StateNotifierProvider<AppController, AppState>(
   AppController.new,
@@ -13,20 +40,38 @@ class AppState {
     required this.airlines,
     required this.aircraftTypes,
     required this.flights,
+    required this.homeFlights,
     required this.seats,
+    required this.seatLayouts,
     required this.bookings,
     required this.profile,
     required this.search,
+    this.isInitializing = false,
+    this.isLoadingHome = false,
+    this.isSearchingFlights = false,
+    this.isLoadingBookings = false,
+    this.isLoadingBookingDetail = false,
+    this.remoteError,
+    this.bookingError,
   });
 
   final List<Airport> airports;
   final List<Airline> airlines;
   final List<AircraftType> aircraftTypes;
   final List<Flight> flights;
+  final List<Flight> homeFlights;
   final Map<String, List<FlightSeat>> seats;
+  final Map<String, AircraftType?> seatLayouts;
   final List<Booking> bookings;
   final Profile? profile;
   final SearchQuery search;
+  final bool isInitializing;
+  final bool isLoadingHome;
+  final bool isSearchingFlights;
+  final bool isLoadingBookings;
+  final bool isLoadingBookingDetail;
+  final String? remoteError;
+  final String? bookingError;
 
   bool get isLoggedIn => profile != null;
   AppState copyWith({
@@ -34,30 +79,82 @@ class AppState {
     List<Airline>? airlines,
     List<AircraftType>? aircraftTypes,
     List<Flight>? flights,
+    List<Flight>? homeFlights,
     Map<String, List<FlightSeat>>? seats,
+    Map<String, AircraftType?>? seatLayouts,
     List<Booking>? bookings,
     Profile? profile,
     bool clearProfile = false,
     SearchQuery? search,
+    bool? isInitializing,
+    bool? isLoadingHome,
+    bool? isSearchingFlights,
+    bool? isLoadingBookings,
+    bool? isLoadingBookingDetail,
+    String? remoteError,
+    bool clearRemoteError = false,
+    String? bookingError,
+    bool clearBookingError = false,
   }) {
     return AppState(
       airports: airports ?? this.airports,
       airlines: airlines ?? this.airlines,
       aircraftTypes: aircraftTypes ?? this.aircraftTypes,
       flights: flights ?? this.flights,
+      homeFlights: homeFlights ?? this.homeFlights,
       seats: seats ?? this.seats,
+      seatLayouts: seatLayouts ?? this.seatLayouts,
       bookings: bookings ?? this.bookings,
       profile: clearProfile ? null : profile ?? this.profile,
       search: search ?? this.search,
+      isInitializing: isInitializing ?? this.isInitializing,
+      isLoadingHome: isLoadingHome ?? this.isLoadingHome,
+      isSearchingFlights: isSearchingFlights ?? this.isSearchingFlights,
+      isLoadingBookings: isLoadingBookings ?? this.isLoadingBookings,
+      isLoadingBookingDetail:
+          isLoadingBookingDetail ?? this.isLoadingBookingDetail,
+      remoteError: clearRemoteError ? null : remoteError ?? this.remoteError,
+      bookingError:
+          clearBookingError ? null : bookingError ?? this.bookingError,
     );
   }
 }
 
 class AppController extends StateNotifier<AppState> {
-  AppController(this.ref) : super(_MockData.initial());
+  AppController(this.ref) : super(_MockData.initial()) {
+    if (isRemoteBackend && hasSupabaseConfig) {
+      _authSubscription =
+          Supabase.instance.client.auth.onAuthStateChange.listen(
+        (event) async {
+          final session = event.session;
+          if (session == null) return;
+          await _sessionStorage.saveSession(
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken,
+          );
+          await bootstrapRemoteSession();
+        },
+      );
+      Future.microtask(bootstrapRemoteSession);
+    } else if (isRemoteBackend) {
+      Future.microtask(loadRemoteHome);
+    }
+  }
   final Ref ref;
+  StreamSubscription<AuthState>? _authSubscription;
+  int _remoteSearchRequestId = 0;
+
+  RemoteApi get _remoteApi => ref.read(remoteApiProvider);
+  SecureSessionStorage get _sessionStorage => ref.read(sessionStorageProvider);
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
+  }
 
   void loginUser({String email = 'user@skytravel.test'}) {
+    if (isRemoteBackend) return;
     state = state.copyWith(
       profile: Profile(
         id: 'user-1',
@@ -69,13 +166,215 @@ class AppController extends StateNotifier<AppState> {
     );
   }
 
-  void logout() => state = state.copyWith(clearProfile: true);
+  Future<void> loginWithGoogle() async {
+    if (!isRemoteBackend) {
+      loginUser();
+      return;
+    }
 
-  void updateProfile(Profile profile) =>
+    if (!hasSupabaseConfig) {
+      state = state.copyWith(
+        remoteError: 'Login Google belum dikonfigurasi.',
+      );
+      return;
+    }
+
+    state = state.copyWith(clearRemoteError: true);
+    final started = await Supabase.instance.client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: oauthRedirectUrl,
+      authScreenLaunchMode: LaunchMode.platformDefault,
+    );
+    if (!started) {
+      state = state.copyWith(
+        remoteError: 'Gagal membuka login Google. Coba lagi.',
+      );
+    }
+  }
+
+  Future<void> bootstrapRemoteSession() async {
+    if (!isRemoteBackend) return;
+    state = state.copyWith(
+      isInitializing: true,
+      clearRemoteError: true,
+    );
+
+    try {
+      final session = Supabase.instance.client.auth.currentSession;
+      if (session != null) {
+        await _sessionStorage.saveSession(
+          accessToken: session.accessToken,
+          refreshToken: session.refreshToken,
+        );
+      }
+
+      final storedToken = await _sessionStorage.readAccessToken();
+      if (storedToken == null || storedToken.isEmpty) {
+        state = state.copyWith(isInitializing: false);
+        await loadRemoteHome();
+        return;
+      }
+
+      final profile = await _remoteApi.fetchMe();
+      state = state.copyWith(profile: profile, isInitializing: false);
+      await loadRemoteHome();
+      await loadRemoteBookings();
+    } catch (error) {
+      await _sessionStorage.clear();
+      state = state.copyWith(
+        clearProfile: true,
+        isInitializing: false,
+        isLoadingHome: false,
+        isSearchingFlights: false,
+        isLoadingBookings: false,
+        isLoadingBookingDetail: false,
+        remoteError: 'Sesi berakhir. Silakan masuk ulang.',
+      );
+    }
+  }
+
+  Future<void> logout() async {
+    if (isRemoteBackend) {
+      await Supabase.instance.client.auth.signOut();
+      await _sessionStorage.clear();
+    }
+    state = state.copyWith(clearProfile: true);
+  }
+
+  Future<Profile> updateProfile(Profile profile) async {
+    if (!isRemoteBackend) {
       state = state.copyWith(profile: profile);
+      return profile;
+    }
+    final updated = await _remoteApi.updateProfile(
+      fullName: profile.fullName,
+      phone: profile.phone ?? '',
+    );
+    state = state.copyWith(profile: updated);
+    return updated;
+  }
 
-  void updateSearch(SearchQuery search) =>
-      state = state.copyWith(search: search);
+  void updateSearch(SearchQuery search) {
+    state = state.copyWith(search: search);
+  }
+
+  Future<void> loadRemoteHome() async {
+    if (!isRemoteBackend) return;
+    state = state.copyWith(isLoadingHome: true, clearRemoteError: true);
+    try {
+      final bootstrap = await _remoteApi.fetchHomeBootstrap();
+      state = state.copyWith(
+        airports: bootstrap.airports,
+        airlines: bootstrap.airlines,
+        homeFlights: bootstrap.popularFlights,
+        search: _normalizeSearchAirports(state.search, bootstrap.airports),
+        isLoadingHome: false,
+      );
+      await loadRemoteFlights();
+    } catch (error) {
+      state = state.copyWith(
+        isLoadingHome: false,
+        remoteError: 'Gagal memuat data awal.',
+      );
+    }
+  }
+
+  Future<void> loadRemoteFlights({
+    SortOption sort = SortOption.departureAsc,
+    Set<String> airlineIds = const {},
+    Set<TimeFilter> timeFilters = const {},
+    int? maxPrice,
+  }) async {
+    if (!isRemoteBackend) return;
+    final query = state.search;
+    if (query.from == null || query.to == null) return;
+
+    final requestId = ++_remoteSearchRequestId;
+    state = state.copyWith(isSearchingFlights: true, clearRemoteError: true);
+    try {
+      final result = await _remoteApi.searchFlights(
+        query: query,
+        sort: sort,
+        airlineIds: airlineIds,
+        timeFilters: timeFilters,
+        maxPrice: maxPrice,
+      );
+      if (requestId != _remoteSearchRequestId) return;
+      state = state.copyWith(
+        flights: result.items,
+        isSearchingFlights: false,
+      );
+    } catch (error) {
+      if (requestId != _remoteSearchRequestId) return;
+      state = state.copyWith(
+        isSearchingFlights: false,
+        remoteError: 'Gagal memuat penerbangan.',
+      );
+    }
+  }
+
+  Future<void> loadRemoteBookings() async {
+    if (!isRemoteBackend || !state.isLoggedIn) return;
+    state = state.copyWith(
+      bookings: const [],
+      isLoadingBookings: true,
+      clearBookingError: true,
+    );
+    try {
+      final result = await _remoteApi.fetchBookings();
+      state = state.copyWith(
+        bookings: result.items,
+        isLoadingBookings: false,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        isLoadingBookings: false,
+        bookingError: 'Gagal memuat pesanan.',
+      );
+    }
+  }
+
+  Future<void> loadRemoteBookingDetail(String bookingId) async {
+    if (!isRemoteBackend || !state.isLoggedIn) return;
+    state =
+        state.copyWith(isLoadingBookingDetail: true, clearBookingError: true);
+    try {
+      final booking = await _remoteApi.fetchBookingDetail(bookingId);
+      state = state.copyWith(
+        bookings: _upsertBooking(state.bookings, booking),
+        isLoadingBookingDetail: false,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        isLoadingBookingDetail: false,
+        bookingError: 'Gagal memuat detail pesanan.',
+      );
+    }
+  }
+
+  SearchQuery _normalizeSearchAirports(
+      SearchQuery search, List<Airport> airports) {
+    String? resolve(String? value) {
+      if (value == null) return null;
+      final normalized = value.toLowerCase();
+      for (final airport in airports) {
+        if (airport.id.toLowerCase() == normalized ||
+            airport.code.toLowerCase() == normalized) {
+          return airport.id;
+        }
+      }
+      return null;
+    }
+
+    return SearchQuery(
+      from: resolve(search.from),
+      to: resolve(search.to),
+      departureDate: search.departureDate,
+      searchByMonth: search.searchByMonth,
+      passengers: search.passengers,
+      seatClass: search.seatClass,
+    );
+  }
 
   List<Flight> searchFlights({
     SearchQuery? query,
@@ -124,7 +423,7 @@ class AppController extends StateNotifier<AppState> {
   }
 
   Flight? flightById(String id) {
-    for (final flight in state.flights) {
+    for (final flight in [...state.flights, ...state.homeFlights]) {
       if (flight.id == id) return flight;
     }
     return null;
@@ -139,6 +438,122 @@ class AppController extends StateNotifier<AppState> {
 
   List<FlightSeat> seatsForFlight(String flightId) =>
       state.seats[flightId] ?? const [];
+
+  AircraftType? seatLayoutForFlight(String flightId) =>
+      state.seatLayouts[flightId];
+
+  Future<SeatMapResult> loadRemoteSeats(String flightId) async {
+    if (!isRemoteBackend) {
+      return SeatMapResult(
+        layout: seatLayoutForFlight(flightId),
+        seats: seatsForFlight(flightId),
+      );
+    }
+    final result = await _remoteApi.fetchSeats(flightId);
+    state = state.copyWith(
+      seats: {...state.seats, flightId: result.seats},
+      seatLayouts: {...state.seatLayouts, flightId: result.layout},
+    );
+    return result;
+  }
+
+  Future<Booking> submitBooking({
+    required Flight flight,
+    required List<PassengerInput> passengers,
+    required String contactEmail,
+    required String contactPhone,
+  }) async {
+    if (!isRemoteBackend) {
+      return createBooking(
+        flight: flight,
+        passengers: passengers,
+        contactEmail: contactEmail,
+        contactPhone: contactPhone,
+      );
+    }
+
+    final bookingId = await _remoteApi.createBooking(
+      flightId: flight.id,
+      passengers: passengers,
+      contactEmail: contactEmail,
+      contactPhone: contactPhone,
+    );
+    final booking = await _remoteApi.fetchBookingDetail(bookingId);
+    state = state.copyWith(bookings: _upsertBooking(state.bookings, booking));
+    return booking;
+  }
+
+  Future<PaymentInitResult> initiatePayment(String bookingId,
+      {bool force = false}) async {
+    final booking = bookingById(bookingId);
+    if (booking == null) {
+      throw StateError('Booking tidak ditemukan');
+    }
+    final payment = booking.payment;
+    if (!force &&
+        payment?.snapRedirectUrl != null &&
+        payment!.snapRedirectUrl!.isNotEmpty &&
+        payment.snapToken != null &&
+        payment.snapToken!.isNotEmpty) {
+      return PaymentInitResult(
+        snapToken: payment.snapToken!,
+        redirectUrl: payment.snapRedirectUrl!,
+        orderId: payment.orderId,
+      );
+    }
+
+    if (!isRemoteBackend) {
+      return PaymentInitResult(
+        snapToken: payment?.snapToken ?? 'mock-snap-token',
+        redirectUrl:
+            payment?.snapRedirectUrl ?? 'https://app.sandbox.midtrans.com',
+        orderId: payment?.orderId ??
+            'ORDER-${DateTime.now().millisecondsSinceEpoch}',
+      );
+    }
+
+    final result = await _remoteApi.createPaymentTransaction(
+      bookingId,
+      finishUrl: _paymentFinishUrl(bookingId),
+    );
+    final updatedPayment = Payment(
+      id: payment?.id ?? 'payment-$bookingId',
+      bookingId: bookingId,
+      orderId: result.orderId,
+      grossAmount: payment?.grossAmount ?? booking.totalPrice,
+      status: payment?.status ?? PaymentStatus.pending,
+      snapToken: result.snapToken,
+      snapRedirectUrl: result.redirectUrl,
+      paidAt: payment?.paidAt,
+    );
+    state = state.copyWith(
+      bookings: _upsertBooking(
+        state.bookings,
+        booking.copyWith(payment: updatedPayment),
+      ),
+    );
+    return result;
+  }
+
+  String _paymentFinishUrl(String bookingId) {
+    if (oauthRedirectUrl.startsWith('http://') ||
+        oauthRedirectUrl.startsWith('https://')) {
+      return '${oauthRedirectUrl.replaceFirst(RegExp(r'/$'), '')}/#/payment/status/$bookingId';
+    }
+    return Uri.base.replace(path: '/payment/status/$bookingId').toString();
+  }
+
+  Future<Booking?> refreshRemoteBookingDetail(String bookingId) async {
+    if (!isRemoteBackend) return bookingById(bookingId);
+    try {
+      final booking = await _remoteApi.fetchBookingDetail(bookingId);
+      state = state.copyWith(bookings: _upsertBooking(state.bookings, booking));
+      return booking;
+    } catch (_) {
+      state = state.copyWith(bookingError: 'Gagal memuat detail pesanan.');
+      return bookingById(bookingId);
+    }
+  }
 
   Booking createBooking({
     required Flight flight,
@@ -209,11 +624,26 @@ class AppController extends StateNotifier<AppState> {
         );
       });
 
-  void cancelBooking(String bookingId) => _updateBooking(bookingId,
-      (booking) => booking.copyWith(status: BookingStatus.cancelled));
+  Future<void> cancelBooking(String bookingId) async {
+    if (isRemoteBackend) {
+      await _remoteApi.cancelBooking(bookingId);
+      await refreshRemoteBookingDetail(bookingId);
+      await loadRemoteBookings();
+      return;
+    }
+    _updateBooking(bookingId,
+        (booking) => booking.copyWith(status: BookingStatus.cancelled));
+  }
 
-  void expireBooking(String bookingId) =>
-      _updateBooking(bookingId, _expiredBooking);
+  Future<void> expireBooking(String bookingId) async {
+    if (isRemoteBackend) {
+      await _remoteApi.expireBooking(bookingId);
+      await refreshRemoteBookingDetail(bookingId);
+      await loadRemoteBookings();
+      return;
+    }
+    _updateBooking(bookingId, _expiredBooking);
+  }
 
   int expireOverdueBookings({DateTime? now}) {
     final reference = now ?? DateTime.now();
@@ -265,6 +695,35 @@ class AppController extends StateNotifier<AppState> {
     );
   }
 
+  Future<ReschedulePaymentResult?> submitRemoteReschedule({
+    required Booking booking,
+    required Flight newFlight,
+  }) async {
+    if (!isRemoteBackend) {
+      completeReschedule(booking, newFlight);
+      return null;
+    }
+    final result = await _remoteApi.initiateReschedule(
+      bookingId: booking.id,
+      newFlightId: newFlight.id,
+    );
+    if (!result.requiresPayment) {
+      await refreshRemoteBookingDetail(booking.id);
+      await loadRemoteBookings();
+      return null;
+    }
+    final payment = await _remoteApi.payReschedule(result.rescheduleId);
+    await refreshRemoteBookingDetail(booking.id);
+    return payment;
+  }
+
+  Future<void> cancelRemoteReschedule(String bookingId) async {
+    if (!isRemoteBackend) return;
+    await _remoteApi.cancelReschedule(bookingId);
+    await refreshRemoteBookingDetail(bookingId);
+    await loadRemoteBookings();
+  }
+
   void upsertAirport(Airport airport) {
     final others =
         state.airports.where((item) => item.id != airport.id).toList();
@@ -283,9 +742,29 @@ class AppController extends StateNotifier<AppState> {
 
   void upsertFlight(Flight flight) {
     final others = state.flights.where((item) => item.id != flight.id).toList();
+    final homeOthers =
+        state.homeFlights.where((item) => item.id != flight.id).toList();
     state = state.copyWith(
-        flights: [...others, flight]
-          ..sort((a, b) => a.departureTime.compareTo(b.departureTime)));
+      flights: [...others, flight]
+        ..sort((a, b) => a.departureTime.compareTo(b.departureTime)),
+      homeFlights: [...homeOthers, flight]
+        ..sort((a, b) => a.departureTime.compareTo(b.departureTime)),
+    );
+  }
+
+  List<Booking> _upsertBooking(List<Booking> bookings, Booking booking) {
+    var replaced = false;
+    final updated = <Booking>[];
+    for (final item in bookings) {
+      if (item.id == booking.id) {
+        updated.add(booking);
+        replaced = true;
+      } else {
+        updated.add(item);
+      }
+    }
+    if (!replaced) return [booking, ...bookings];
+    return updated;
   }
 
   void _updateBooking(
@@ -494,7 +973,9 @@ class _MockData {
       airlines: airlines,
       aircraftTypes: const [aircraft],
       flights: flights,
+      homeFlights: flights,
       seats: seats,
+      seatLayouts: {for (final flight in flights) flight.id: aircraft},
       bookings: [paidBooking],
       profile: null,
       search: SearchQuery(
