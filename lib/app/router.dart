@@ -7,28 +7,32 @@ import '../features/auth/auth_screens.dart';
 import '../features/user/user_screens.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  final isLoggedIn = ValueNotifier(ref.read(appStateProvider).isLoggedIn);
+  final authState =
+      ValueNotifier(_authRefreshValue(ref.read(appStateProvider)));
 
   ref
     ..listen(
-      appStateProvider.select((state) => state.isLoggedIn),
-      (_, next) => isLoggedIn.value = next,
+      appStateProvider.select(_authRefreshValue),
+      (_, next) => authState.value = next,
     )
-    ..onDispose(isLoggedIn.dispose);
+    ..onDispose(authState.dispose);
 
   return GoRouter(
     initialLocation: '/',
-    refreshListenable: isLoggedIn,
+    refreshListenable: authState,
     redirect: (context, state) {
+      final appState = ref.read(appStateProvider);
       final path = state.uri.path;
       final location = state.uri.toString();
       final loggingIn = path == '/login';
 
-      if (!isLoggedIn.value && _isProtectedPath(path)) {
+      if (appState.isInitializing) return null;
+
+      if (!appState.isLoggedIn && _isProtectedPath(path)) {
         return '/login?from=${Uri.encodeComponent(location)}';
       }
 
-      if (isLoggedIn.value && loggingIn) {
+      if (appState.isLoggedIn && loggingIn) {
         return _safeRedirectPath(state.uri.queryParameters['from']) ?? '/';
       }
 
@@ -67,6 +71,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+String _authRefreshValue(AppState state) {
+  return '${state.isLoggedIn}:${state.isInitializing}';
+}
 
 bool _isProtectedPath(String path) {
   return path.startsWith('/booking/') ||

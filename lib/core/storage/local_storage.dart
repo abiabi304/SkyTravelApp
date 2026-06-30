@@ -6,9 +6,20 @@ class SecureSessionStorage {
       : _storage = storage ?? const FlutterSecureStorage();
   final FlutterSecureStorage _storage;
 
-  Future<void> saveToken(String token) =>
-      _storage.write(key: 'access_token', value: token);
-  Future<String?> readToken() => _storage.read(key: 'access_token');
+  Future<void> saveSession({
+    required String accessToken,
+    String? refreshToken,
+  }) async {
+    await _storage.write(key: 'access_token', value: accessToken);
+    if (refreshToken != null) {
+      await _storage.write(key: 'refresh_token', value: refreshToken);
+    }
+  }
+
+  Future<void> saveToken(String token) => saveSession(accessToken: token);
+  Future<String?> readAccessToken() => _storage.read(key: 'access_token');
+  Future<String?> readRefreshToken() => _storage.read(key: 'refresh_token');
+  Future<String?> readToken() => readAccessToken();
   Future<void> clear() => _storage.deleteAll();
 }
 

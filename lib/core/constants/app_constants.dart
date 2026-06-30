@@ -1,5 +1,5 @@
 class AppConstants {
-  static const appName = 'SkyTravel App';
+  static const appName = 'SkyTravel';
   static const sourceProject = r'D:\SkyTicket';
   static const bookingExpiryMinutes = 15;
   static const rescheduleExpiryMinutes = 30;

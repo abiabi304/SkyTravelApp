@@ -1,4 +1,4 @@
-package com.example.skytravelapp
+package com.skyticket.skytravelapp
 
 import io.flutter.embedding.android.FlutterActivity
 
