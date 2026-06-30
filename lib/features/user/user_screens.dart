@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/models.dart';
-import '../../core/platform/print_helper.dart';
+import '../../core/platform/ticket_printer.dart';
 import '../../core/providers.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
@@ -1543,14 +1543,15 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         .loadRemoteBookingDetail(widget.bookingId);
   }
 
-  Future<void> _printTicket(BuildContext context) async {
-    final supported = await printCurrentPage();
-    if (!context.mounted || supported) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Cetak e-ticket tersedia saat aplikasi dibuka di Chrome.'),
-      ),
-    );
+  Future<void> _printTicket(BuildContext context, Booking booking) async {
+    try {
+      await printTicket(booking);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal membuka dialog cetak e-ticket.')),
+      );
+    }
   }
 
   Future<void> _cancelBooking(BuildContext context, Booking booking) async {
@@ -1668,7 +1669,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                       child: const Text('Lanjut Bayar')),
                 if (booking.status == BookingStatus.paid) ...[
                   OutlinedButton.icon(
-                      onPressed: () => _printTicket(context),
+                      onPressed: () => _printTicket(context, booking),
                       icon: const Icon(Icons.print_outlined),
                       label: const Text('Cetak E-Ticket')),
                   const SizedBox(height: 8),
